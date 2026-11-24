@@ -3,9 +3,11 @@ package cl.alervi.ui.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cl.alervi.data.local.PreferenciasAlertas
 import cl.alervi.data.local.RegistroConsentimiento
 import cl.alervi.domain.model.AlertaProximidad
 import cl.alervi.domain.model.SesionAlertas
+import cl.alervi.domain.model.UmbralAlertaSeveridad
 import cl.alervi.domain.sesion.GestorSesionAlertas
 import cl.alervi.location.BusAvisos
 import cl.alervi.location.ServicioAlertasProximidad
@@ -42,6 +44,7 @@ class AppViewModel
     @Inject
     constructor(
         private val registroConsentimiento: RegistroConsentimiento,
+        private val preferenciasAlertas: PreferenciasAlertas,
         private val gestorSesion: GestorSesionAlertas,
         private val busAvisos: BusAvisos,
         private val verificadorPermiso: VerificadorPermisoUbicacion,
@@ -53,6 +56,14 @@ class AppViewModel
         /** Registro local de consentimiento observado (null si nunca se aceptó). */
         val consentimiento: StateFlow<RegistroConsentimiento.Consentimiento?> =
             _consentimiento.asStateFlow()
+
+        /** Umbral pre-viaje de severidad de alertas en conducción (ADR-005, RD-04). */
+        val umbralSeveridad: StateFlow<UmbralAlertaSeveridad> =
+            preferenciasAlertas.flujoUmbral.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = UmbralAlertaSeveridad.CRITICO_Y_ALTO,
+            )
 
         /** Sesión de alertas vigente; true mientras exista consentimiento registrado. */
         val alertasActivas: StateFlow<Boolean> =
@@ -184,6 +195,13 @@ class AppViewModel
         /** El conductor vuelve al mapa desde la alerta visual; la oculta. */
         fun descartarAlerta() {
             busAvisos.limpiar()
+        }
+
+        /** Actualiza el umbral pre-viaje de severidad de alertas (ADR-005, RD-04). */
+        fun actualizarUmbralSeveridad(umbral: UmbralAlertaSeveridad) {
+            viewModelScope.launch {
+                preferenciasAlertas.actualizarUmbral(umbral)
+            }
         }
 
     }

@@ -2,6 +2,7 @@ package cl.alervi.di
 
 import android.content.Context
 import cl.alervi.data.local.CachePuntosPublicos
+import cl.alervi.data.local.PreferenciasAlertas
 import cl.alervi.data.local.RegistroConsentimiento
 import dagger.Module
 import dagger.Provides
@@ -60,4 +61,9 @@ object NetworkModule {
     @Singleton
     fun proveerRegistroConsentimiento(@ApplicationContext context: Context): RegistroConsentimiento =
         RegistroConsentimiento.desdeContexto(context)
+
+    @Provides
+    @Singleton
+    fun proveerPreferenciasAlertas(@ApplicationContext context: Context): PreferenciasAlertas =
+        PreferenciasAlertas.desdeContexto(context)
 }

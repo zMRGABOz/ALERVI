@@ -2,11 +2,13 @@ package cl.alervi.data.repository.remote
 
 import cl.alervi.data.api.AlertasApi
 import cl.alervi.data.local.CachePuntosPublicos
+import cl.alervi.data.local.PreferenciasAlertas
 import cl.alervi.data.mapper.Mapeadores
 import cl.alervi.data.repository.AlertasRepository
 import cl.alervi.domain.model.AlertCheckConstants
 import cl.alervi.domain.model.EvaluacionAlerta
 import cl.alervi.domain.model.Telemetria
+import cl.alervi.domain.model.UmbralAlertaSeveridad
 import cl.alervi.domain.usecase.EvaluarProximidadUseCase
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +34,7 @@ class RemoteAlertasRepository
         private val api: AlertasApi,
         private val cache: CachePuntosPublicos,
         private val useCase: EvaluarProximidadUseCase,
+        private val preferenciasAlertas: PreferenciasAlertas? = null,
     ) : AlertasRepository {
         override suspend fun evaluar(
             telemetria: Telemetria,
@@ -39,6 +42,7 @@ class RemoteAlertasRepository
             ahoraMs: Long,
         ): EvaluacionAlerta =
             withContext(Dispatchers.IO) {
+                val umbral = preferenciasAlertas?.umbralActual() ?: UmbralAlertaSeveridad.CRITICO_Y_ALTO
                 val grillaLocal = cache.cargarGrilla()
                 if (grillaLocal != null) {
                     return@withContext useCase.evaluar(
@@ -46,6 +50,7 @@ class RemoteAlertasRepository
                         grilla = grillaLocal,
                         puntosYaAdvertidos = puntosYaAdvertidos,
                         ahoraMs = ahoraMs,
+                        umbralSeveridad = umbral,
                     )
                 }
 
@@ -61,6 +66,7 @@ class RemoteAlertasRepository
                             puntos = emptyList(),
                             puntosYaAdvertidos = puntosYaAdvertidos,
                             ahoraMs = ahoraMs,
+                            umbralSeveridad = umbral,
                         )
                 }
             }

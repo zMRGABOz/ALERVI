@@ -1,8 +1,10 @@
 package cl.alervi.data.repository.mock
 
+import cl.alervi.data.local.PreferenciasAlertas
 import cl.alervi.data.repository.AlertasRepository
 import cl.alervi.domain.model.EvaluacionAlerta
 import cl.alervi.domain.model.Telemetria
+import cl.alervi.domain.model.UmbralAlertaSeveridad
 import cl.alervi.domain.usecase.EvaluarProximidadUseCase
 import cl.alervi.domain.usecase.GrillaEspacialPuntos
 import javax.inject.Inject
@@ -20,6 +22,7 @@ class MockAlertasRepository
     constructor(
         private val puntos: MockPuntosRepository,
         private val useCase: EvaluarProximidadUseCase,
+        private val preferenciasAlertas: PreferenciasAlertas? = null,
     ) : AlertasRepository {
         @Volatile
         private var grillaCache: GrillaEspacialPuntos? = null
@@ -29,6 +32,7 @@ class MockAlertasRepository
             puntosYaAdvertidos: Set<Int>,
             ahoraMs: Long,
         ): EvaluacionAlerta {
+            val umbral = preferenciasAlertas?.umbralActual() ?: UmbralAlertaSeveridad.CRITICO_Y_ALTO
             val grilla =
                 grillaCache ?: run {
                     val candidatos = puntos.obtenerPuntos().getOrDefault(emptyList())
@@ -39,9 +43,9 @@ class MockAlertasRepository
                     }
                 }
             return if (grilla != null) {
-                useCase.evaluar(telemetria, grilla, puntosYaAdvertidos, ahoraMs)
+                useCase.evaluar(telemetria, grilla, puntosYaAdvertidos, ahoraMs, umbral)
             } else {
-                useCase.evaluar(telemetria, emptyList(), puntosYaAdvertidos, ahoraMs)
+                useCase.evaluar(telemetria, emptyList(), puntosYaAdvertidos, ahoraMs, umbral)
             }
         }
     }

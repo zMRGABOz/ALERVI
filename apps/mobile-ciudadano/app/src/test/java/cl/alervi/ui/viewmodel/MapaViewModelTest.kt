@@ -74,6 +74,26 @@ class MapaViewModelTest {
         assertEquals(101, estado.puntos.single().idPunto)
     }
 
+    @Test
+    fun `seleccionarFiltroNivel filtra puntos por severidad y alterna a Todos al repetir`() {
+        val pCritico = punto(101).copy(nivelRiesgo = NivelRiesgo.CRITICO)
+        val pAlto = punto(102).copy(nivelRiesgo = NivelRiesgo.ALTO)
+        val pBajo = punto(103).copy(nivelRiesgo = NivelRiesgo.BAJO)
+        val vm = MapaViewModel(FakePuntosRepository(Result.success(listOf(pCritico, pAlto, pBajo))))
+
+        vm.seleccionarFiltroNivel(NivelRiesgo.CRITICO)
+        val filtrado = vm.estado.value as EstadoMapa.Listo
+        assertEquals(NivelRiesgo.CRITICO, filtrado.filtroNivel)
+        assertEquals(listOf(101), filtrado.puntos.map { it.idPunto })
+        assertEquals(3, filtrado.puntosTotales.size)
+
+        // Al volver a tocar el mismo nivel, restablece a Todos (null)
+        vm.seleccionarFiltroNivel(NivelRiesgo.CRITICO)
+        val restablecido = vm.estado.value as EstadoMapa.Listo
+        assertEquals(null, restablecido.filtroNivel)
+        assertEquals(3, restablecido.puntos.size)
+    }
+
     private fun punto(id: Int) =
         PuntoCritico(
             idPunto = id,

@@ -1,6 +1,10 @@
 package cl.alervi.ui.pantallas
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,17 +13,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -40,14 +51,19 @@ import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.BordeAlervi
 import cl.alervi.ui.theme.FondoAlervi
 import cl.alervi.ui.theme.RiesgoAlto
+import cl.alervi.ui.theme.SuperficieAlervi
+import cl.alervi.ui.theme.TealAcento
 import cl.alervi.ui.theme.TealActivo
 import cl.alervi.ui.theme.TextoPrincipal
 import cl.alervi.ui.theme.TextoSecundario
+import cl.alervi.ui.theme.colorDeNivel
 
 /**
  * Pantalla 03 · Mapa de puntos críticos (mock 03).
  *
- * El mapa ocupa el espacio disponible; sobre él, anclada al fondo del área
+ * El mapa ocupa el espacio disponible; sobre él, en la franja superior se
+ * ubican los chips de filtrado rápido por severidad (ADR-005) y el indicador
+ * de catálogo local offline si aplica (ADR-004); anclada al fondo del área
  * de mapa (sin invadir la barra inferior), una tarjeta con el estado de
  * monitoreo (RB-14), la leyenda de los 4 niveles y la atribución OSM/CARTO
  * siempre visible (REF-10/REF-11).
@@ -62,6 +78,7 @@ fun MapaScreen(
     onPuntoSeleccionado: (Int) -> Unit,
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
+    onFiltrarNivel: (NivelRiesgo?) -> Unit = {},
 ) {
     val puntos = (estado as? EstadoMapa.Listo)?.puntos ?: emptyList()
     Column(
@@ -107,13 +124,25 @@ fun MapaScreen(
                 EstadoMapa.SinPuntos -> CuadroSinPuntos()
                 EstadoMapa.Error -> CuadroError(onReintentar = onReintentar)
                 is EstadoMapa.Listo -> {
-                    if (estado.desdeCacheLocal) {
-                        ChipModoSinConexion(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                    Column(
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .padding(top = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        BarraFiltrosSeveridad(
+                            puntosTotales = estado.puntosTotales,
+                            filtroActivo = estado.filtroNivel,
+                            onSeleccionar = onFiltrarNivel,
                         )
+                        if (estado.desdeCacheLocal) {
+                            Spacer(Modifier.height(8.dp))
+                            ChipModoSinConexion(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -124,6 +153,79 @@ fun MapaScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BarraFiltrosSeveridad(
+    puntosTotales: List<PuntoCritico>,
+    filtroActivo: NivelRiesgo?,
+    onSeleccionar: (NivelRiesgo?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val conteosPorNivel =
+        NivelRiesgo.entries.associateWith { nivel ->
+            puntosTotales.count { it.nivelRiesgo == nivel }
+        }
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChipFiltroMapa(
+            etiqueta = stringResource(R.string.mapa_filtro_todos, puntosTotales.size),
+            seleccionado = filtroActivo == null,
+            colorIndicador = TealActivo,
+            onClick = { onSeleccionar(null) },
+        )
+        NivelRiesgo.entries.forEach { nivel ->
+            val cantidad = conteosPorNivel[nivel] ?: 0
+            ChipFiltroMapa(
+                etiqueta = stringResource(R.string.mapa_filtro_nivel, nivel.etiqueta, cantidad),
+                seleccionado = filtroActivo == nivel,
+                colorIndicador = colorDeNivel(nivel),
+                onClick = { onSeleccionar(nivel) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChipFiltroMapa(
+    etiqueta: String,
+    seleccionado: Boolean,
+    colorIndicador: Color,
+    onClick: () -> Unit,
+) {
+    val colorFondo = if (seleccionado) TealAcento.copy(alpha = 0.28f) else SuperficieAlervi
+    val colorBorde = if (seleccionado) TealActivo else BordeAlervi
+    Surface(
+        shape = RoundedCornerShape(percent = 50),
+        color = colorFondo,
+        border = BorderStroke(1.dp, colorBorde),
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(8.dp)
+                        .background(color = colorIndicador, shape = CircleShape),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = etiqueta,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextoPrincipal,
             )
         }
     }

@@ -3,6 +3,8 @@ package cl.alervi.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cl.alervi.data.repository.PuntosRepository
+import cl.alervi.domain.model.NivelRiesgo
+import cl.alervi.domain.model.PuntoCritico
 import cl.alervi.ui.estado.EstadoMapa
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -34,6 +36,8 @@ constructor(
     val estado: StateFlow<EstadoMapa> = _estado.asStateFlow()
 
     private var cargaActiva: Job? = null
+    private var puntosCargados: List<PuntoCritico> = emptyList()
+    private var filtroActual: NivelRiesgo? = null
 
     init {
         cargar()
@@ -52,13 +56,35 @@ constructor(
                         resultado.isFailure -> EstadoMapa.Error
                         // TC-06: consulta exitosa sin resultados → sin puntos disponibles.
                         resultado.getOrNull().isNullOrEmpty() -> EstadoMapa.SinPuntos
-                        else ->
-                            EstadoMapa.Listo(
-                                puntos = resultado.getOrThrow(),
-                                desdeCacheLocal = puntosRepository.operandoDesdeCacheLocal,
-                            )
+                        else -> {
+                            puntosCargados = resultado.getOrThrow()
+                            construirEstadoListo()
+                        }
                     }
             }
+    }
+
+    /**
+     * Filtra visualmente los marcadores del mapa por [NivelRiesgo] (`null` = todos, ADR-005).
+     * Si el usuario toca el mismo nivel ya activo, restablece la vista a `Todos`.
+     */
+    fun seleccionarFiltroNivel(nivel: NivelRiesgo?) {
+        if (_estado.value !is EstadoMapa.Listo) return
+        filtroActual = if (filtroActual == nivel && nivel != null) null else nivel
+        _estado.value = construirEstadoListo()
+    }
+
+    private fun construirEstadoListo(): EstadoMapa.Listo {
+        val filtrados =
+            filtroActual?.let { nivel ->
+                puntosCargados.filter { it.nivelRiesgo == nivel }
+            } ?: puntosCargados
+        return EstadoMapa.Listo(
+            puntos = filtrados,
+            desdeCacheLocal = puntosRepository.operandoDesdeCacheLocal,
+            filtroNivel = filtroActual,
+            puntosTotales = puntosCargados,
+        )
     }
 
     private companion object {
