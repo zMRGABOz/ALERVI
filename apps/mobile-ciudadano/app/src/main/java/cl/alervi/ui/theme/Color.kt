@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.Color
 // Fondo y superficies.
 val FondoAlervi = Color(0xFF101216)
 val SuperficieAlervi = Color(0xFF191D25)
-val BordeAlervi = Color(0xFF303640)
+val BordeAlervi = Color(0xFF262C36)
 
 // Acento teal (CTA y elementos activos).
 val TealAcento = Color(0xFF0C8882)

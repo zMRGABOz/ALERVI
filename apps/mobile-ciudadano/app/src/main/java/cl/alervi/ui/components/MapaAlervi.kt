@@ -63,11 +63,25 @@ private const val ZOOM_INICIAL: Double = 12.5
 
 private const val ZOOM_MINI_MAPA: Double = 16.0
 
-/** Radio del marcador en dp (se convierte a px según la densidad del dispositivo). */
-private const val RADIO_MARCADOR_DP = 7f
+/**
+ * Escalado dinámico de marcadores por nivel de zoom (ADR-005):
+ * evita solapamiento visual en vista comunal (zoom 11–13) de los 2.671 puntos
+ * de Concepción y amplía el área táctil al acercarse a nivel de calle (zoom 15–17).
+ */
+private const val ZOOM_ESCALA_1 = 11f
+private const val ZOOM_ESCALA_2 = 13f
+private const val ZOOM_ESCALA_3 = 15f
+private const val ZOOM_ESCALA_4 = 17f
 
-/** Borde blanco del marcador en dp (idem densidad-independiente). */
-private const val BORDE_MARCADOR_DP = 1.8f
+private const val RADIO_ZOOM_11_DP = 2.2f
+private const val RADIO_ZOOM_13_DP = 4.0f
+private const val RADIO_ZOOM_15_DP = 6.5f
+private const val RADIO_ZOOM_17_DP = 9.0f
+
+private const val BORDE_ZOOM_11_DP = 0.6f
+private const val BORDE_ZOOM_13_DP = 1.0f
+private const val BORDE_ZOOM_15_DP = 1.5f
+private const val BORDE_ZOOM_17_DP = 2.0f
 
 private const val COLOR_BORDE_MARCADOR = "#FFFFFF"
 
@@ -125,22 +139,42 @@ private fun featurePunto(
     )
 
 /**
- * Capa de círculos: color por propiedad "color" y borde blanco.
- * El radio y el borde llegan ya en PÍXELES de pantalla (dp × densidad).
+ * Capa de círculos con interpolación lineal por nivel de zoom (ADR-005):
+ * color por propiedad "color" y borde blanco. Los valores en dp se multiplican
+ * por [densidad] porque MapLibre interpreta `circle-radius` y `circle-stroke-width`
+ * en píxeles físicos.
  */
 private fun crearCapaPuntos(
     idCapa: String,
     idFuente: String,
-    radioPx: Float,
-    bordePx: Float,
-): CircleLayer =
-    CircleLayer(idCapa, idFuente).withProperties(
-        PropertyFactory.circleRadius(radioPx),
+    densidad: Float,
+): CircleLayer {
+    val expresionRadio =
+        Expression.interpolate(
+            Expression.linear(),
+            Expression.zoom(),
+            Expression.stop(ZOOM_ESCALA_1, RADIO_ZOOM_11_DP * densidad),
+            Expression.stop(ZOOM_ESCALA_2, RADIO_ZOOM_13_DP * densidad),
+            Expression.stop(ZOOM_ESCALA_3, RADIO_ZOOM_15_DP * densidad),
+            Expression.stop(ZOOM_ESCALA_4, RADIO_ZOOM_17_DP * densidad),
+        )
+    val expresionBorde =
+        Expression.interpolate(
+            Expression.linear(),
+            Expression.zoom(),
+            Expression.stop(ZOOM_ESCALA_1, BORDE_ZOOM_11_DP * densidad),
+            Expression.stop(ZOOM_ESCALA_2, BORDE_ZOOM_13_DP * densidad),
+            Expression.stop(ZOOM_ESCALA_3, BORDE_ZOOM_15_DP * densidad),
+            Expression.stop(ZOOM_ESCALA_4, BORDE_ZOOM_17_DP * densidad),
+        )
+    return CircleLayer(idCapa, idFuente).withProperties(
+        PropertyFactory.circleRadius(expresionRadio),
         PropertyFactory.circleColor(Expression.get("color")),
-        PropertyFactory.circleStrokeWidth(bordePx),
+        PropertyFactory.circleStrokeWidth(expresionBorde),
         PropertyFactory.circleStrokeColor(COLOR_BORDE_MARCADOR),
-        PropertyFactory.circleOpacity(1.0f),
+        PropertyFactory.circleOpacity(0.92f),
     )
+}
 
 /**
  * Estado interno del mapa (no recreable al cambiar los datos): conserva la
@@ -244,10 +278,8 @@ fun MapaAlervi(
     MapLibre.getInstance(contexto)
 
     // circle-radius/circle-stroke-width son px de pantalla en MapLibre:
-    // se escalan por densidad para lograr 7dp/1.8dp reales.
+    // se escalan por densidad para lograr las cotas en dp de la interpolación por zoom.
     val densidad = LocalDensity.current.density
-    val radioPx = RADIO_MARCADOR_DP * densidad
-    val bordePx = BORDE_MARCADOR_DP * densidad
 
     val accionSeleccion = rememberUpdatedState(onPuntoSeleccionado)
     val coleccionInicial = remember { construirColeccion(puntos) }
@@ -281,7 +313,7 @@ fun MapaAlervi(
                 Style.Builder().fromUri(URL_ESTILO_POSITRON),
                 Style.OnStyleLoaded { estilo ->
                     estilo.addSource(controlador.fuente)
-                    estilo.addLayer(crearCapaPuntos(CAPA_PUNTOS, FUENTE_PUNTOS, radioPx, bordePx))
+                    estilo.addLayer(crearCapaPuntos(CAPA_PUNTOS, FUENTE_PUNTOS, densidad))
                     controlador.publicarPuntos()
                     // Clic en marcador: se consultan las features renderizadas
                     // en el punto tocado y se extrae id_punto (RF-2). El
@@ -342,8 +374,6 @@ fun MiniMapaAlervi(
     MapLibre.getInstance(contexto)
 
     val densidad = LocalDensity.current.density
-    val radioPx = RADIO_MARCADOR_DP * densidad
-    val bordePx = BORDE_MARCADOR_DP * densidad
 
     val vistaMapa =
         remember {
@@ -375,7 +405,7 @@ fun MiniMapaAlervi(
                             featurePunto(latitud, longitud, COLOR_RIESGO),
                         )
                     estilo.addSource(fuente)
-                    estilo.addLayer(crearCapaPuntos(CAPA_PUNTOS, FUENTE_PUNTOS, radioPx, bordePx))
+                    estilo.addLayer(crearCapaPuntos(CAPA_PUNTOS, FUENTE_PUNTOS, densidad))
                 },
             )
         }

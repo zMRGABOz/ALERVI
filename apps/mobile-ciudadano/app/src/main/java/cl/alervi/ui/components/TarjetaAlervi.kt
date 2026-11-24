@@ -12,8 +12,8 @@ import cl.alervi.ui.theme.BordeAlervi
 import cl.alervi.ui.theme.SuperficieAlervi
 
 /**
- * Tarjeta base de ALERVI: superficie #191D25, borde #303640 y radio 20dp
- * (norma visual sobre los mockups 01–06).
+ * Tarjeta base de ALERVI: superficie #191D25, borde sutil #262C36 y radio 16dp
+ * alineado con la jerarquía limpia de `surface-card` del frontend web.
  */
 @Composable
 fun TarjetaAlervi(
@@ -22,7 +22,7 @@ fun TarjetaAlervi(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = SuperficieAlervi),
         border = BorderStroke(1.dp, BordeAlervi),
         content = contenido,

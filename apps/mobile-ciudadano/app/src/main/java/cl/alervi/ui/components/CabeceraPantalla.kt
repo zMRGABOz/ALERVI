@@ -42,10 +42,10 @@ fun CabeceraPantalla(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp)
+                    .heightIn(min = 52.dp)
                     .padding(
-                        horizontal = if (onVolver != null) 8.dp else 20.dp,
-                        vertical = 8.dp,
+                        horizontal = if (onVolver != null) 8.dp else 16.dp,
+                        vertical = 6.dp,
                     ),
             verticalAlignment = Alignment.CenterVertically,
         ) {

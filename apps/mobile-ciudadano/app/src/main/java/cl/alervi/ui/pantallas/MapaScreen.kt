@@ -334,7 +334,7 @@ private fun TarjetaInformacion(
             EstadoMonitoreo.INACTIVO -> TextoSecundario
         }
     TarjetaAlervi(modifier = modifier) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PuntoEstado(color = colorEstado)
                 Spacer(Modifier.width(10.dp))
@@ -348,7 +348,7 @@ private fun TarjetaInformacion(
                                     EstadoMonitoreo.INACTIVO -> R.string.mapa_monitoreo_inactivo
                                 },
                             ),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         color = TextoPrincipal,
                     )
                     Text(
@@ -368,19 +368,19 @@ private fun TarjetaInformacion(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             HorizontalDivider(color = BordeAlervi)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.mapa_leyenda_titulo),
                 style = MaterialTheme.typography.labelMedium,
                 color = TextoSecundario,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             LeyendaNiveles()
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = BordeAlervi)
             Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = BordeAlervi)
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.atribucion_osm_carto),
                 style = MaterialTheme.typography.labelSmall,
