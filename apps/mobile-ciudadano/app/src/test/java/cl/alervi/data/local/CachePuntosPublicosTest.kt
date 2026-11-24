@@ -74,4 +74,32 @@ class CachePuntosPublicosTest {
         java.io.File(dir, "cache_puntos_publicos.json").writeText("{ no es json valido")
         assertTrue(cache.cargar().isEmpty())
     }
+
+    @Test
+    fun `sin archivo en disco carga la semilla embebida como respaldo offline`() = runTest {
+        val dir = Files.createTempDirectory("cache-alervi").toFile()
+        val jsonSemilla = json.encodeToString(GeoJsonFeatureCollectionDto.serializer(), fc())
+        val cache =
+            CachePuntosPublicos(
+                json = json,
+                directorioBase = dir,
+                proveedorSemilla = { jsonSemilla },
+            )
+
+        val puntos = cache.cargar()
+        assertEquals(1, puntos.size)
+        assertEquals(101, puntos.first().idPunto)
+    }
+
+    @Test
+    fun `semilla corrupta o nula devuelve lista vacia sin lanzar error`() = runTest {
+        val dir = Files.createTempDirectory("cache-alervi").toFile()
+        val cacheInvalida =
+            CachePuntosPublicos(
+                json = json,
+                directorioBase = dir,
+                proveedorSemilla = { "{ json invalido" },
+            )
+        assertTrue(cacheInvalida.cargar().isEmpty())
+    }
 }

@@ -27,15 +27,36 @@ class RemotePuntosRepository
         private val api: PublicoApi,
         private val cache: CachePuntosPublicos,
     ) : PuntosRepository {
+        @Volatile
+        override var operandoDesdeCacheLocal: Boolean = false
+            private set
+
         override suspend fun obtenerPuntos(
             comuna: String?,
             bbox: String?,
         ): Result<List<PuntoCritico>> =
             withContext(Dispatchers.IO) {
-                runCatching {
-                    val fc = api.puntos(comuna, bbox)
-                    cache.guardar(fc)
-                    Mapeadores.aPuntos(fc)
+                val remoto =
+                    runCatching {
+                        val fc = api.puntos(comuna, bbox)
+                        cache.guardar(fc)
+                        Mapeadores.aPuntos(fc)
+                    }
+                if (remoto.isSuccess) {
+                    operandoDesdeCacheLocal = false
+                    remoto
+                } else {
+                    val locales =
+                        cache
+                            .cargar()
+                            .filter { comuna == null || it.comuna.equals(comuna, ignoreCase = true) }
+                    if (locales.isNotEmpty()) {
+                        operandoDesdeCacheLocal = true
+                        Result.success(locales)
+                    } else {
+                        operandoDesdeCacheLocal = false
+                        remoto
+                    }
                 }
             }
 
@@ -45,16 +66,15 @@ class RemotePuntosRepository
                     try {
                         Mapeadores.aDetalle(api.detalle(idPunto))
                             ?: error("Respuesta con nivel_riesgo inválido")
-                    } catch (e: HttpException) {
-                        if (e.code() == 404) {
-                            // Stub ausente en develop: respaldo con properties de la lista.
-                            val punto =
-                                cache.cargar().firstOrNull { it.idPunto == idPunto }
-                                    ?: throw e
-                            Mapeadores.aDetalleRespaldo(punto)
-                        } else {
+                    } catch (e: Exception) {
+                        if (e is HttpException && e.code() != 404 && e.code() < 500) {
                             throw e
                         }
+                        // Respaldo con properties de la caché local ante 404 o caída de red.
+                        val punto =
+                            cache.cargar().firstOrNull { it.idPunto == idPunto }
+                                ?: throw e
+                        Mapeadores.aDetalleRespaldo(punto)
                     }
                 }
             }

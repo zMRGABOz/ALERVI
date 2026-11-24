@@ -28,6 +28,7 @@ import kotlinx.serialization.json.Json
 class CachePuntosPublicos(
     private val json: Json,
     directorioBase: File,
+    private val proveedorSemilla: (() -> String?)? = null,
 ) {
     private val archivo = File(directorioBase, NOMBRE_ARCHIVO)
     private var memoria: List<PuntoCritico> = emptyList()
@@ -43,20 +44,28 @@ class CachePuntosPublicos(
         }
 
     /**
-     * Devuelve la caché: memoria si existe; si no, el archivo persistido.
-     * Lista vacía si nunca se descargó la capa.
+     * Devuelve la caché: memoria si existe; si no, el archivo persistido;
+     * si tampoco existe archivo en disco, intenta cargar la semilla inicial
+     * embebida en assets (modo offline permanente, ADR-004).
      */
     suspend fun cargar(): List<PuntoCritico> =
         mutex.withLock {
             if (memoria.isNotEmpty()) return@withLock memoria
             withContext(Dispatchers.IO) {
-                val texto =
-                    runCatching { archivo.readText() }.getOrNull()
+                val textoArchivo = runCatching { archivo.readText() }.getOrNull()
+                if (textoArchivo != null) {
+                    val fc =
+                        runCatching { json.decodeFromString<GeoJsonFeatureCollectionDto>(textoArchivo) }
+                            .getOrNull() ?: return@withContext emptyList()
+                    return@withContext Mapeadores.aPuntos(fc).also { memoria = it }
+                }
+                val textoSemilla =
+                    runCatching { proveedorSemilla?.invoke() }.getOrNull()
                         ?: return@withContext emptyList()
-                val fc =
-                    runCatching { json.decodeFromString<GeoJsonFeatureCollectionDto>(texto) }
+                val fcSemilla =
+                    runCatching { json.decodeFromString<GeoJsonFeatureCollectionDto>(textoSemilla) }
                         .getOrNull() ?: return@withContext emptyList()
-                Mapeadores.aPuntos(fc).also { memoria = it }
+                Mapeadores.aPuntos(fcSemilla).also { memoria = it }
             }
         }
 

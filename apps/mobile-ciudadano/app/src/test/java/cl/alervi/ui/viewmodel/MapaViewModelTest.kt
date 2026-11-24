@@ -58,6 +58,22 @@ class MapaViewModelTest {
         assertEquals(102, (vm.estado.value as EstadoMapa.Listo).puntos.single().idPunto)
     }
 
+    @Test
+    fun `consulta servida desde cache local expone desdeCacheLocal verdadero`() {
+        val punto = punto(101)
+        val vm =
+            MapaViewModel(
+                FakePuntosRepository(
+                    resultado = Result.success(listOf(punto)),
+                    operandoDesdeCacheLocal = true,
+                ),
+            )
+
+        val estado = vm.estado.value as EstadoMapa.Listo
+        assertTrue(estado.desdeCacheLocal)
+        assertEquals(101, estado.puntos.single().idPunto)
+    }
+
     private fun punto(id: Int) =
         PuntoCritico(
             idPunto = id,
@@ -72,6 +88,7 @@ class MapaViewModelTest {
 
     private class FakePuntosRepository(
         var resultado: Result<List<PuntoCritico>>,
+        override var operandoDesdeCacheLocal: Boolean = false,
     ) : PuntosRepository {
         override suspend fun obtenerPuntos(
             comuna: String?,

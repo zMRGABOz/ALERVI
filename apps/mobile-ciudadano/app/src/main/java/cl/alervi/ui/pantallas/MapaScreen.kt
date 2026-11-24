@@ -106,7 +106,16 @@ fun MapaScreen(
                 EstadoMapa.Cargando -> CuadroCargando()
                 EstadoMapa.SinPuntos -> CuadroSinPuntos()
                 EstadoMapa.Error -> CuadroError(onReintentar = onReintentar)
-                is EstadoMapa.Listo -> Unit
+                is EstadoMapa.Listo -> {
+                    if (estado.desdeCacheLocal) {
+                        ChipModoSinConexion(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                        )
+                    }
+                }
             }
             TarjetaInformacion(
                 monitoreo = monitoreo,
@@ -115,6 +124,24 @@ fun MapaScreen(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChipModoSinConexion(modifier: Modifier = Modifier) {
+    TarjetaAlervi(modifier = modifier) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PuntoEstado(color = RiesgoAlto)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.mapa_modo_sin_conexion),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextoPrincipal,
             )
         }
     }

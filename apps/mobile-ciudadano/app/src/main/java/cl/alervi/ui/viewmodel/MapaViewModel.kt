@@ -52,7 +52,11 @@ constructor(
                         resultado.isFailure -> EstadoMapa.Error
                         // TC-06: consulta exitosa sin resultados → sin puntos disponibles.
                         resultado.getOrNull().isNullOrEmpty() -> EstadoMapa.SinPuntos
-                        else -> EstadoMapa.Listo(resultado.getOrThrow())
+                        else ->
+                            EstadoMapa.Listo(
+                                puntos = resultado.getOrThrow(),
+                                desdeCacheLocal = puntosRepository.operandoDesdeCacheLocal,
+                            )
                     }
             }
     }

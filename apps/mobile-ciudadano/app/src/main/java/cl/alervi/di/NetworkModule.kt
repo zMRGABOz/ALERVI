@@ -40,7 +40,16 @@ object NetworkModule {
     fun proveerCachePuntos(
         json: Json,
         @ApplicationContext context: Context,
-    ): CachePuntosPublicos = CachePuntosPublicos(json, context.filesDir)
+    ): CachePuntosPublicos =
+        CachePuntosPublicos(
+            json = json,
+            directorioBase = context.filesDir,
+            proveedorSemilla = {
+                context.assets.open(SEMILLA_PUNTOS_ASSET).bufferedReader().use { it.readText() }
+            },
+        )
+
+    private const val SEMILLA_PUNTOS_ASSET = "fixtures/puntos_criticos_publicos.json"
 
     /**
      * Registro LOCAL del consentimiento Ley 21.719 (§5.3, R-5) sobre

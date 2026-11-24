@@ -17,7 +17,10 @@ sealed interface EstadoMapa {
     data object Cargando : EstadoMapa
 
     /** Consulta exitosa con al menos un punto. */
-    data class Listo(val puntos: List<PuntoCritico>) : EstadoMapa
+    data class Listo(
+        val puntos: List<PuntoCritico>,
+        val desdeCacheLocal: Boolean = false,
+    ) : EstadoMapa
 
     /** Consulta exitosa sin resultados: no se afirma que la zona carezca de riesgo. */
     data object SinPuntos : EstadoMapa
