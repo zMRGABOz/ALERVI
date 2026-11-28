@@ -141,6 +141,71 @@ def test_tc11_cambio_ponderaciones_valido(client: TestClient, admin_auth_headers
 
 
 @pytest.mark.integration
+def test_ponderaciones_dinamicas_propagan_a_mapa_ranking_y_detalle(
+    client: TestClient, auth_headers: dict, admin_auth_headers: dict
+):
+    """RB-5 / RB-8: Al calibrar ponderaciones, mapa público, ranking y detalle usan pesos y versión vigentes."""
+    # Estado inicial con pesos oficiales (0.35, 0.25, 0.20, 0.20) -> Punto 101: IP=78.8, CRITICO
+    rank_antes = client.get(
+        "/api/v1/ranking?comuna=Concepción&limit=10", headers=auth_headers
+    ).json()
+    assert rank_antes["configuracion_version"] == "v1.0-oficial-2026"
+    p101_rank_antes = next(p for p in rank_antes["puntos"] if p["id_punto"] == 101)
+    assert p101_rank_antes["indice_prioridad"] == 78.8
+    assert p101_rank_antes["nivel_riesgo"] == "CRITICO"
+
+    detalle_antes = client.get("/api/v1/puntos/101", headers=auth_headers).json()
+    assert detalle_antes["configuracion_pesos_version"] == "v1.0-oficial-2026"
+    assert detalle_antes["indice_prioridad"] == 78.8
+
+    # Calibrar pesos: S=100, F=75, T=65, C=60 -> IP = 0.10*100 + 0.20*75 + 0.10*65 + 0.60*60 = 67.5 (ALTO)
+    res_put = client.put(
+        "/api/v1/factores/ponderaciones",
+        json={
+            "w_severidad": 0.10,
+            "w_frecuencia": 0.20,
+            "w_tendencia": 0.10,
+            "w_contexto": 0.60,
+            "descripcion_cambio": "Priorizar entorno escolar y paraderos",
+        },
+        headers=admin_auth_headers,
+    )
+    assert res_put.status_code == 200
+    version_vigente = res_put.json()["version"]
+    assert version_vigente == "v1.1-calibrada-2026"
+
+    # 1. Mapa público GeoJSON usa los pesos vigentes
+    capa_despues = client.get("/api/v1/publico/riesgo?comuna=Concepción").json()
+    feat_101 = next(f for f in capa_despues["features"] if f["id"] == 101)
+    assert feat_101["properties"]["indice_prioridad"] == 67.5
+    assert feat_101["properties"]["nivel_riesgo"] == "ALTO"
+
+    # 2. Ranking usa los pesos y versión vigentes
+    rank_despues = client.get(
+        "/api/v1/ranking?comuna=Concepción&limit=10", headers=auth_headers
+    ).json()
+    assert rank_despues["configuracion_version"] == version_vigente
+    p101_rank_despues = next(p for p in rank_despues["puntos"] if p["id_punto"] == 101)
+    assert p101_rank_despues["indice_prioridad"] == 67.5
+    assert p101_rank_despues["nivel_riesgo"] == "ALTO"
+
+    # 3. Detalle técnico del punto usa los pesos, aportes y versión vigentes
+    detalle_despues = client.get("/api/v1/puntos/101", headers=auth_headers).json()
+    assert detalle_despues["configuracion_pesos_version"] == version_vigente
+    assert detalle_despues["indice_prioridad"] == 67.5
+    assert detalle_despues["nivel_riesgo"] == "ALTO"
+    desglose = detalle_despues["desglose_scoring"]
+    assert desglose["w_severidad"] == 0.10
+    assert desglose["aporte_severidad"] == 10.0
+    assert desglose["w_frecuencia"] == 0.20
+    assert desglose["aporte_frecuencia"] == 15.0
+    assert desglose["w_tendencia"] == 0.10
+    assert desglose["aporte_tendencia"] == 6.5
+    assert desglose["w_contexto"] == 0.60
+    assert desglose["aporte_contexto"] == 36.0
+
+
+@pytest.mark.integration
 def test_tc12_ponderaciones_suma_distinta_uno_rechazadas(
     client: TestClient, admin_auth_headers: dict
 ):
