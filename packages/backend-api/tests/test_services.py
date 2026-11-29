@@ -90,6 +90,133 @@ def test_calcular_scoring_niveles():
     assert ip == 15.0
 
 
+def test_calcular_scoring_usa_ponderaciones_vigentes():
+    """Verifica que _calcular_scoring consuma dinámicamente crud_service.obtener_ponderaciones()."""
+    # S=10.0, F=30.0, T=45.0, C=100.0
+    # Pesos iniciales (0.35, 0.25, 0.20, 0.20) -> IP = 3.5 + 7.5 + 9.0 + 20.0 = 40.0 (MEDIO)
+    ip_base, nivel_base, s, f, t, c = spatial_service._calcular_scoring(
+        total_siniestros=20,
+        fallecidos=0,
+        graves=1,
+        menos_graves=0,
+        leves=2,
+        colegios_count=3,
+        paraderos_count=1,
+    )
+    assert (s, f, t, c) == (10.0, 30.0, 45.0, 100.0)
+    assert ip_base == 40.0
+    assert nivel_base == "MEDIO"
+
+    crud_service.calibrar_ponderaciones(
+        PonderacionesUpdateRequest(
+            w_severidad=0.10,
+            w_frecuencia=0.10,
+            w_tendencia=0.10,
+            w_contexto=0.70,
+            descripcion_cambio="Mayor peso a contexto escolar",
+        )
+    )
+
+    # Nuevos pesos (0.10, 0.10, 0.10, 0.70) -> IP = 1.0 + 3.0 + 4.5 + 70.0 = 78.5 (CRITICO)
+    ip_nuevo, nivel_nuevo, _, _, _, _ = spatial_service._calcular_scoring(
+        total_siniestros=20,
+        fallecidos=0,
+        graves=1,
+        menos_graves=0,
+        leves=2,
+        colegios_count=3,
+        paraderos_count=1,
+    )
+    assert ip_nuevo == 78.5
+    assert nivel_nuevo == "CRITICO"
+
+
+def test_capa_publica_y_ranking_usan_ponderaciones_y_version_vigentes():
+    """Verifica que mapa público y ranking reflejen pesos y versión calibrados."""
+    # Punto 301: alta severidad (S=100, F=6, T=65, C=30) -> IP inicial 55.5 (ALTO)
+    p_sev = MagicMock()
+    p_sev.id_punto = 301
+    p_sev.lon = -73.051
+    p_sev.lat = -36.821
+    p_sev.comuna_nombre = "Concepción"
+    p_sev.total_siniestros = 4
+    p_sev.total_fallecidos = 4
+    p_sev.total_graves = 0
+    p_sev.total_menos_graves = 0
+    p_sev.total_leves = 0
+
+    # Punto 302: alta frecuencia/contexto (S=10, F=60, T=45, C=100) -> IP inicial 47.5 (ALTO)
+    p_ctx = MagicMock()
+    p_ctx.id_punto = 302
+    p_ctx.lon = -73.052
+    p_ctx.lat = -36.822
+    p_ctx.comuna_nombre = "Concepción"
+    p_ctx.total_siniestros = 40
+    p_ctx.total_fallecidos = 0
+    p_ctx.total_graves = 0
+    p_ctx.total_menos_graves = 0
+    p_ctx.total_leves = 10
+
+    mock_db = MagicMock()
+    mock_query = MagicMock()
+    mock_db.query.return_value = mock_query
+    mock_query.join.return_value = mock_query
+    mock_query.outerjoin.return_value = mock_query
+    mock_query.filter.return_value = mock_query
+    mock_query.group_by.return_value = mock_query
+    mock_query.order_by.return_value = mock_query
+    mock_query.limit.return_value = mock_query
+    mock_query.all.return_value = [p_sev, p_ctx]
+
+    with patch.object(
+        spatial_service, "_conteos_entorno", return_value={301: (0, 0), 302: (3, 1)}
+    ):
+        rank_ini = spatial_service.obtener_ranking(mock_db, comuna="Concepción")
+        assert rank_ini.configuracion_version == "v1.0-oficial-2026"
+        assert [p.id_punto for p in rank_ini.puntos] == [301, 302]
+        assert [p.indice_prioridad for p in rank_ini.puntos] == [55.5, 47.5]
+
+        capa_ini = spatial_service.obtener_capa_riesgo_publico(
+            mock_db, comuna="Concepción"
+        )
+        props_ini = {f.id: f.properties for f in capa_ini.features}
+        assert props_ini[301].indice_prioridad == 55.5
+        assert props_ini[302].indice_prioridad == 47.5
+
+        # Calibrar priorizando frecuencia y contexto
+        crud_service.calibrar_ponderaciones(
+            PonderacionesUpdateRequest(
+                w_severidad=0.05,
+                w_frecuencia=0.45,
+                w_tendencia=0.10,
+                w_contexto=0.40,
+                descripcion_cambio="Priorizar frecuencia y contexto urbano",
+            )
+        )
+
+        # Con nuevos pesos: Punto 302 -> 72.0 (CRITICO) supera a Punto 301 -> 26.2 (MEDIO)
+        rank_cal = spatial_service.obtener_ranking(mock_db, comuna="Concepción")
+        assert rank_cal.configuracion_version == "v1.1-calibrada-2026"
+        assert [p.id_punto for p in rank_cal.puntos] == [302, 301]
+        assert [p.indice_prioridad for p in rank_cal.puntos] == [72.0, 26.2]
+        assert [p.nivel_riesgo for p in rank_cal.puntos] == ["CRITICO", "MEDIO"]
+
+        capa_cal = spatial_service.obtener_capa_riesgo_publico(
+            mock_db, comuna="Concepción"
+        )
+        props_cal = {f.id: f.properties for f in capa_cal.features}
+        assert props_cal[302].indice_prioridad == 72.0
+        assert props_cal[302].nivel_riesgo == "CRITICO"
+        assert props_cal[301].indice_prioridad == 26.2
+        assert props_cal[301].nivel_riesgo == "MEDIO"
+
+        # Respuesta vacía de ranking también informa la versión vigente calibrada
+        mock_query.all.return_value = []
+        rank_vacio = spatial_service.obtener_ranking(mock_db, comuna="SinDatos")
+        assert rank_vacio.total_puntos == 0
+        assert rank_vacio.configuracion_version == "v1.1-calibrada-2026"
+
+
 def test_normalizar_comuna_filtro():
     """Verifica la normalizacion y remocion de acentos para filtrado."""
     assert spatial_service._normalizar_comuna_filtro(None) == "Concepc"

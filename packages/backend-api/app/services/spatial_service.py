@@ -36,12 +36,14 @@ from app.schemas.api_models import (
     GeoJsonFeatureCollection,
     GeoJsonPoint,
     HistoricoSiniestrosAnual,
+    PonderacionesScoringDto,
     PuntoCriticoProperties,
     PuntoCriticoTecnicoDetail,
     PuntoRankingItem,
     PuntoSinIndiceItem,
     RankingResponse,
 )
+from app.services import crud_service
 
 try:
     from geoalchemy2 import Geography
@@ -95,12 +97,19 @@ def _calcular_scoring(
     leves: int = 0,
     colegios_count: int = 0,
     paraderos_count: int = 0,
+    ponderaciones: Optional[PonderacionesScoringDto] = None,
 ) -> Tuple[float, str, float, float, float, float]:
     """
     Calcula severidad (S), frecuencia (F), tendencia (T), contexto (C)
-    y el Índice de Prioridad (IP) según fórmula multicriterio:
-    IP = 0.35*S + 0.25*F + 0.20*T + 0.20*C
+    y el Índice de Prioridad (IP) según fórmula multicriterio y pesos vigentes:
+    IP = w_s*S + w_f*F + w_t*T + w_c*C
     """
+    pesos = (
+        ponderaciones
+        if ponderaciones is not None
+        else crud_service.obtener_ponderaciones()
+    )
+
     raw_s = fallecidos * 25.0 + graves * 8.0 + menos_graves * 3.0 + leves * 1.0
     severidad_s = round(min(100.0, raw_s), 1)
 
@@ -110,9 +119,12 @@ def _calcular_scoring(
         min(100.0, colegios_count * 20.0 + paraderos_count * 10.0 + 30.0), 1
     )
 
-    w_s, w_f, w_t, w_c = 0.35, 0.25, 0.20, 0.20
     ip = round(
-        w_s * severidad_s + w_f * frecuencia_f + w_t * tendencia_t + w_c * contexto_c, 1
+        pesos.w_severidad * severidad_s
+        + pesos.w_frecuencia * frecuencia_f
+        + pesos.w_tendencia * tendencia_t
+        + pesos.w_contexto * contexto_c,
+        1,
     )
 
     if ip >= 70.0:
@@ -309,6 +321,7 @@ def obtener_capa_riesgo_publico(
             return GeoJsonFeatureCollection(type="FeatureCollection", features=[])
 
         entorno = _conteos_entorno(db, [r[0] for r in base_rows])
+        ponderaciones = crud_service.obtener_ponderaciones()
         features: List[GeoJsonFeature] = []
         for (
             id_punto,
@@ -330,6 +343,7 @@ def obtener_capa_riesgo_publico(
                 leves=tot_lev,
                 colegios_count=colegios,
                 paraderos_count=paraderos,
+                ponderaciones=ponderaciones,
             )
 
             nombre_punto = f"Punto Crítico #{id_punto} ({nombre_comuna_disp})"
@@ -454,6 +468,7 @@ def obtener_ranking(
             else:
                 base_rows = _fetch_ranking_rows()
 
+        ponderaciones = crud_service.obtener_ponderaciones()
         if not base_rows:
             logger.info(
                 "Consulta de ranking sin registros para comuna '%s' (%s). Retornando resultado vacío legítimo.",
@@ -462,7 +477,7 @@ def obtener_ranking(
             )
             return RankingResponse(
                 total_puntos=0,
-                configuracion_version="v1.0-oficial-2026",
+                configuracion_version=ponderaciones.version,
                 fecha_calculo=datetime.now(timezone.utc).isoformat(),
                 comuna=comuna_nombre_resp,
                 periodo=periodo_resp,
@@ -495,6 +510,7 @@ def obtener_ranking(
                     leves=tot_lev,
                     colegios_count=colegios,
                     paraderos_count=paraderos,
+                    ponderaciones=ponderaciones,
                 )
                 candidatos.append(
                     (
@@ -578,7 +594,7 @@ def obtener_ranking(
 
         return RankingResponse(
             total_puntos=total_puntos,
-            configuracion_version="v1.0-oficial-2026",
+            configuracion_version=ponderaciones.version,
             fecha_calculo=datetime.now(timezone.utc).isoformat(),
             comuna=comuna_nombre_resp,
             periodo=periodo_resp,
@@ -686,6 +702,7 @@ def obtener_detalle_punto(
             or 0
         )
 
+        ponderaciones = crud_service.obtener_ponderaciones()
         ip, nivel, s, f, t, c = _calcular_scoring(
             total_siniestros=total_sin,
             fallecidos=total_fall,
@@ -694,6 +711,7 @@ def obtener_detalle_punto(
             leves=total_lev,
             colegios_count=len(colegios),
             paraderos_count=len(paraderos),
+            ponderaciones=ponderaciones,
         )
 
         nombre_comuna_disp = "Concepción"
@@ -716,21 +734,21 @@ def obtener_detalle_punto(
             nivel_riesgo=nivel,
             indice_prioridad=ip,
             estado_indice="CALCULADO" if registros else "SIN_INDICE_DISPONIBLE",
-            configuracion_pesos_version="v1.0-oficial-2026",
+            configuracion_pesos_version=ponderaciones.version,
             desglose_scoring=DesgloseFactoresScoring(
                 formula="IP = w1*S + w2*F + w3*T + w4*C",
-                w_severidad=0.35,
+                w_severidad=ponderaciones.w_severidad,
                 severidad_s=s,
-                aporte_severidad=round(0.35 * s, 2),
-                w_frecuencia=0.25,
+                aporte_severidad=round(ponderaciones.w_severidad * s, 2),
+                w_frecuencia=ponderaciones.w_frecuencia,
                 frecuencia_f=f,
-                aporte_frecuencia=round(0.25 * f, 2),
-                w_tendencia=0.20,
+                aporte_frecuencia=round(ponderaciones.w_frecuencia * f, 2),
+                w_tendencia=ponderaciones.w_tendencia,
                 tendencia_t=t,
-                aporte_tendencia=round(0.20 * t, 2),
-                w_contexto=0.20,
+                aporte_tendencia=round(ponderaciones.w_tendencia * t, 2),
+                w_contexto=ponderaciones.w_contexto,
                 contexto_c=c,
-                aporte_contexto=round(0.20 * c, 2),
+                aporte_contexto=round(ponderaciones.w_contexto * c, 2),
             ),
             historico_anual=historico_anual,
             entorno_urbano=EntornoUrbanoContexto(
