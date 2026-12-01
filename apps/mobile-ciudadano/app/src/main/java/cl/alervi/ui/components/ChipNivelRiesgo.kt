@@ -21,16 +21,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cl.alervi.R
 import cl.alervi.domain.model.NivelRiesgo
-import cl.alervi.ui.theme.FondoAlervi
 import cl.alervi.ui.theme.colorDeNivel
+import cl.alervi.ui.theme.fondoDeNivel
 
 /**
- * Chip de nivel de riesgo (pantalla 04) alineado con `RiskBadge.tsx` de la web:
- * pastilla con color semántico (`CRITICO` `#EF4058`, `ALTO` `#F6A15A`,
- * `MEDIO` `#F7BC53`, `BAJO` `#939AA6`) y etiqueta textual «Riesgo {nivel}».
+ * Chip de nivel de riesgo (pantalla 04) idéntico a `RiskBadge.tsx` del web:
+ * pastilla con fondo pastel y texto de alto contraste del mismo tono semántico
+ * (`CRITICO` #8B1E3F, `ALTO` #B93815, `MEDIO` #765A00, `BAJO` #0369A1) más la
+ * etiqueta textual «Riesgo {nivel}».
  *
- * E1 §4.4: el nivel NUNCA se comunica solo por color; el texto oscuro sobre
- * el color de riesgo mantiene un contraste ≥ 4,9:1 en los cuatro niveles.
+ * E1 §4.4: el nivel NUNCA se comunica solo por color; el texto sobre el fondo
+ * pastel mantiene un contraste holgado en los cuatro niveles.
  */
 @Composable
 fun ChipNivelRiesgo(
@@ -41,8 +42,8 @@ fun ChipNivelRiesgo(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(percent = 50),
-        color = colorNivel,
-        border = BorderStroke(1.dp, FondoAlervi.copy(alpha = 0.25f)),
+        color = fondoDeNivel(nivel),
+        border = BorderStroke(1.dp, colorNivel.copy(alpha = 0.35f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -52,14 +53,14 @@ fun ChipNivelRiesgo(
                 modifier =
                     Modifier
                         .size(7.dp)
-                        .background(color = FondoAlervi, shape = CircleShape),
+                        .background(color = colorNivel, shape = CircleShape),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = stringResource(R.string.chip_riesgo_formato, nivel.etiqueta),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = FondoAlervi,
+                color = colorNivel,
             )
         }
     }

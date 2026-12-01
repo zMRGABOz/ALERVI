@@ -10,20 +10,23 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import cl.alervi.ui.theme.FondoAlervi
-import cl.alervi.ui.theme.RiesgoCritico
+import cl.alervi.ui.theme.PrimarioAlervi
+import cl.alervi.ui.theme.SuperficieAlervi
 
 /**
- * Logo de ALERVI (pantalla 01) dibujado en Canvas: pin de mapa rojo #EF4058
- * con la letra «A» en tono oscuro. Sin assets binarios ni dependencias
- * (RD-01); la descripción accesible la aporta quien lo usa (E1 §4.4).
+ * Logo de ALERVI (pantalla 01) dibujado en Canvas: pin institucional #245A81
+ * con la letra «A» en blanco, legible sobre el fondo claro #F4F6F8. Sin assets
+ * binarios ni dependencias (RD-01); la descripción accesible la aporta quien lo
+ * usa (E1 §4.4).
+ *
+ * [colorPin] admite `RiesgoCritico` (#8B1E3F) como variante de acento.
  */
 @Composable
 fun LogoAlervi(
     contentDescription: String,
     modifier: Modifier = Modifier,
-    colorPin: Color = RiesgoCritico,
-    colorLetra: Color = FondoAlervi,
+    colorPin: Color = PrimarioAlervi,
+    colorLetra: Color = SuperficieAlervi,
 ) {
     Canvas(
         modifier = modifier.semantics { this.contentDescription = contentDescription },

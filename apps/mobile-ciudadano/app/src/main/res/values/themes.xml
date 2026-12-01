@@ -3,15 +3,15 @@
     <!--
       Tema base. Sin ActionBar: la UI es 100 %
       Jetpack Compose (ALT-1, E1 §8.1) y las alertas no exigen interacción
-      (RD-04). La app se presenta siempre en oscuro, así que el fondo de
-      ventana y las barras del sistema usan el mismo tono de la UI Compose
-      (#101216): sin destello blanco al arrancar ni barras de otro color.
+      (RD-04). La app usa la estética institucional clara del Frontend Web, así
+      que el fondo de ventana y las barras del sistema usan el mismo tono de la
+      UI Compose (#F4F6F8) con iconos oscuros: sin destello oscuro al arrancar.
     -->
-    <style name="Theme.Alervi" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Alervi" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/alervi_fondo</item>
         <item name="android:statusBarColor">@color/alervi_fondo</item>
         <item name="android:navigationBarColor">@color/alervi_fondo</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

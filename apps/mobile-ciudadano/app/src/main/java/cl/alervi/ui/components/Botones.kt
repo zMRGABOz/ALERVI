@@ -13,15 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import cl.alervi.ui.theme.BordeAlervi
-import cl.alervi.ui.theme.TealAcento
-import cl.alervi.ui.theme.TealClaro
-import cl.alervi.ui.theme.TextoPrincipal
-import cl.alervi.ui.theme.TextoPrincipalSuave
+import cl.alervi.ui.theme.BordeControl
+import cl.alervi.ui.theme.PrimarioAlervi
+import cl.alervi.ui.theme.SuperficieAlervi
 
 /**
- * CTA principal (teal #0C8882): altura mínima 56dp, radio 16dp y etiqueta
- * 17sp negrita (norma visual).
+ * CTA principal institucional (#245A81 con texto blanco): altura mínima 56dp,
+ * radio 12dp y etiqueta 17sp negrita (norma visual).
  */
 @Composable
 fun BotonPrimario(
@@ -32,11 +30,11 @@ fun BotonPrimario(
     Button(
         onClick = onClick,
         modifier = modifier.heightIn(min = 56.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             ButtonDefaults.buttonColors(
-                containerColor = TealAcento,
-                contentColor = TextoPrincipal,
+                containerColor = PrimarioAlervi,
+                contentColor = SuperficieAlervi,
             ),
     ) {
         Text(
@@ -47,8 +45,8 @@ fun BotonPrimario(
 }
 
 /**
- * Acción secundaria (por ejemplo «Ahora no»): contorno neutro, misma altura
- * mínima y radio que el CTA para mantener el ritmo vertical.
+ * Acción secundaria (por ejemplo «Ahora no»): superficie blanca con borde
+ * #7B8794 y texto primario #245A81, misma altura mínima y radio que el CTA.
  */
 @Composable
 fun BotonSecundario(
@@ -59,9 +57,13 @@ fun BotonSecundario(
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 56.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextoPrincipalSuave),
-        border = BorderStroke(1.dp, BordeAlervi),
+        shape = RoundedCornerShape(12.dp),
+        colors =
+            ButtonDefaults.outlinedButtonColors(
+                containerColor = SuperficieAlervi,
+                contentColor = PrimarioAlervi,
+            ),
+        border = BorderStroke(1.dp, BordeControl),
     ) {
         Text(
             text = texto,
@@ -71,7 +73,7 @@ fun BotonSecundario(
 }
 
 /**
- * Enlace de texto (por ejemplo «Política de privacidad»): teal claro con
+ * Enlace de texto (por ejemplo «Política de privacidad»): primario #245A81 con
  * subrayado. Objetivo táctil de al menos 48dp (E1 §4.4).
  */
 @Composable
@@ -83,7 +85,7 @@ fun EnlaceTexto(
     TextButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = TealClaro),
+        colors = ButtonDefaults.textButtonColors(contentColor = PrimarioAlervi),
     ) {
         Text(
             text = texto,
