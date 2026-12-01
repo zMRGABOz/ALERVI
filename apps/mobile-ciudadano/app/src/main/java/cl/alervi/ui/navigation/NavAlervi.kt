@@ -209,6 +209,9 @@ private fun ContenidoApp(
                             },
                             onReintentar = { mapaVm.cargar() },
                             onFiltrarNivel = { nivel -> mapaVm.seleccionarFiltroNivel(nivel) },
+                            // TC-27: el punto azul y el botón "Mi ubicación"
+                            // solo existen con permiso vigente.
+                            permisoUbicacionConcedido = permiso == EstadoPermisoUbicacion.CONCEDIDO,
                         )
                     }
 

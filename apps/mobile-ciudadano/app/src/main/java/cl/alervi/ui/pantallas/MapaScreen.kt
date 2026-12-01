@@ -25,9 +25,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,11 +55,12 @@ import cl.alervi.ui.estado.EstadoMapa
 import cl.alervi.ui.estado.EstadoMonitoreo
 import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.BordeAlervi
+import cl.alervi.ui.theme.ExitoTexto
 import cl.alervi.ui.theme.FondoAlervi
+import cl.alervi.ui.theme.FondoSeleccionado
+import cl.alervi.ui.theme.PrimarioAlervi
 import cl.alervi.ui.theme.RiesgoAlto
 import cl.alervi.ui.theme.SuperficieAlervi
-import cl.alervi.ui.theme.TealAcento
-import cl.alervi.ui.theme.TealActivo
 import cl.alervi.ui.theme.TextoPrincipal
 import cl.alervi.ui.theme.TextoSecundario
 import cl.alervi.ui.theme.colorDeNivel
@@ -70,6 +77,10 @@ import cl.alervi.ui.theme.colorDeNivel
  *
  * Estados (E1 §11.2): Cargando, SinPuntos (TC-06, sin afirmar ausencia de
  * riesgo) y Error con reintento (TC-07).
+ *
+ * La tarjeta inferior es la única franja de UI anclada abajo: su altura se
+ * mide y se entrega al mapa para que el logo, la atribución nativa y el botón
+ * "Mi ubicación" queden por encima, sin solaparse (bugs #1/#2).
  */
 @Composable
 fun MapaScreen(
@@ -79,8 +90,25 @@ fun MapaScreen(
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
     onFiltrarNivel: (NivelRiesgo?) -> Unit = {},
+    permisoUbicacionConcedido: Boolean = false,
 ) {
     val puntos = (estado as? EstadoMapa.Listo)?.puntos ?: emptyList()
+    val densidadActual = LocalDensity.current
+    // Altura real de la franja inferior (incluye su relleno). La estimación
+    // inicial solo aplica en el primer frame y se corrige al medir.
+    var alturaTarjetaPx by remember { mutableIntStateOf(0) }
+    val alturaTarjetaDp =
+        if (alturaTarjetaPx > 0) {
+            with(densidadActual) { alturaTarjetaPx.toDp() }
+        } else {
+            ALTURA_TARJETA_ESTIMADA_DP
+        }
+    val margenSuperiorControles =
+        if ((estado as? EstadoMapa.Listo)?.desdeCacheLocal == true) {
+            MARGEN_SUPERIOR_MAPA_OFFLINE_DP
+        } else {
+            MARGEN_SUPERIOR_MAPA_DP
+        }
     Column(
         modifier =
             modifier
@@ -114,6 +142,9 @@ fun MapaScreen(
             MapaAlervi(
                 puntos = puntos,
                 onPuntoSeleccionado = onPuntoSeleccionado,
+                permisoUbicacionConcedido = permisoUbicacionConcedido,
+                margenSuperiorControles = margenSuperiorControles,
+                margenInferiorControles = alturaTarjetaDp,
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -152,7 +183,11 @@ fun MapaScreen(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        // Se mide ANTES del relleno: la altura incluye los
+                        // márgenes y es la que reserva el mapa para sus
+                        // controles nativos (bug #2).
+                        .onSizeChanged { alturaTarjetaPx = it.height }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
     }
@@ -181,7 +216,7 @@ private fun BarraFiltrosSeveridad(
         ChipFiltroMapa(
             etiqueta = stringResource(R.string.mapa_filtro_todos, puntosTotales.size),
             seleccionado = filtroActivo == null,
-            colorIndicador = TealActivo,
+            colorIndicador = PrimarioAlervi,
             onClick = { onSeleccionar(null) },
         )
         NivelRiesgo.entries.forEach { nivel ->
@@ -203,8 +238,10 @@ private fun ChipFiltroMapa(
     colorIndicador: Color,
     onClick: () -> Unit,
 ) {
-    val colorFondo = if (seleccionado) TealAcento.copy(alpha = 0.28f) else SuperficieAlervi
-    val colorBorde = if (seleccionado) TealActivo else BordeAlervi
+    // FondoSeleccionado (#E8EFF7) y PrimarioAlervi (#245A81): chip activo
+    // identico al Frontend Web (color-selected-bg + color-primary).
+    val colorFondo = if (seleccionado) FondoSeleccionado else SuperficieAlervi
+    val colorBorde = if (seleccionado) PrimarioAlervi else BordeAlervi
     Surface(
         shape = RoundedCornerShape(percent = 50),
         color = colorFondo,
@@ -256,7 +293,7 @@ private fun CuadroCargando() {
             modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            CircularProgressIndicator(color = TealActivo)
+            CircularProgressIndicator(color = PrimarioAlervi)
             Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.mapa_cargando),
@@ -329,12 +366,13 @@ private fun TarjetaInformacion(
 ) {
     val colorEstado =
         when (monitoreo) {
-            EstadoMonitoreo.ACTIVO -> TealActivo
+            // RB-14: monitoreo activo con el verde institucional de exito.
+            EstadoMonitoreo.ACTIVO -> ExitoTexto
             EstadoMonitoreo.SIN_PERMISO -> RiesgoAlto
             EstadoMonitoreo.INACTIVO -> TextoSecundario
         }
     TarjetaAlervi(modifier = modifier) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PuntoEstado(color = colorEstado)
                 Spacer(Modifier.width(10.dp))
@@ -368,9 +406,9 @@ private fun TarjetaInformacion(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             HorizontalDivider(color = BordeAlervi)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.mapa_leyenda_titulo),
                 style = MaterialTheme.typography.labelMedium,
@@ -378,9 +416,9 @@ private fun TarjetaInformacion(
             )
             Spacer(Modifier.height(6.dp))
             LeyendaNiveles()
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = BordeAlervi)
             Spacer(Modifier.height(6.dp))
+            HorizontalDivider(color = BordeAlervi)
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.atribucion_osm_carto),
                 style = MaterialTheme.typography.labelSmall,
@@ -390,7 +428,19 @@ private fun TarjetaInformacion(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF101216)
+/**
+ * Reserva superior de la brújula nativa: cubre la franja de chips de
+ * severidad (bug #1). Con el chip de modo sin conexión se reserva una fila
+ * adicional para que ningún control nativo quede debajo.
+ */
+private val MARGEN_SUPERIOR_MAPA_DP = 64.dp
+
+private val MARGEN_SUPERIOR_MAPA_OFFLINE_DP = 104.dp
+
+/** Estimación inicial de la franja inferior; se reemplaza por la medida real. */
+private val ALTURA_TARJETA_ESTIMADA_DP = 200.dp
+
+@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
 @Composable
 private fun MapaScreenPreview() {
     AlerviTheme {
