@@ -34,8 +34,8 @@ from app.services import crud_service, spatial_service
 
 
 def test_calcular_scoring_niveles():
-    """Verifica que el calculo de scoring cubre todos los umbrales de severidad e IP."""
-    # Nivel CRITICO (IP >= 70)
+    """Verifica que el calculo de scoring cubre todos los umbrales de severidad, tendencia real e IP."""
+    # Nivel CRITICO (IP >= 70) con serie interanual en alza 2020-2025
     ip, nivel, s, f, t, c = spatial_service._calcular_scoring(
         total_siniestros=60,
         fallecidos=3,
@@ -44,15 +44,16 @@ def test_calcular_scoring_niveles():
         leves=10,
         colegios_count=3,
         paraderos_count=5,
+        serie_anual={2020: 5, 2021: 7, 2022: 9, 2023: 11, 2024: 13, 2025: 15},
     )
     assert nivel == "CRITICO"
     assert ip >= 70.0
     assert s == 100.0
     assert f == 90.0
-    assert t == 65.0
+    assert t == 75.0
     assert c == 100.0
 
-    # Nivel ALTO (45 <= IP < 70)
+    # Nivel ALTO (45 <= IP < 70) con serie constante (T = 50.0)
     ip, nivel, s, f, t, c = spatial_service._calcular_scoring(
         total_siniestros=25,
         fallecidos=1,
@@ -61,22 +62,25 @@ def test_calcular_scoring_niveles():
         leves=0,
         colegios_count=1,
         paraderos_count=1,
+        serie_anual={2021: 5, 2022: 5, 2023: 5, 2024: 5, 2025: 5},
     )
     assert nivel == "ALTO"
     assert 45.0 <= ip < 70.0
+    assert t == 50.0
 
-    # Nivel MEDIO (20 <= IP < 45)
+    # Nivel MEDIO (20 <= IP < 45) con un solo año registrado (RB-2 -> T neutro = 50.0)
     ip, nivel, s, f, t, c = spatial_service._calcular_scoring(
         total_siniestros=8,
         fallecidos=0,
         graves=1,
         menos_graves=0,
         leves=2,
+        serie_anual={2024: 8},
     )
     assert nivel == "MEDIO"
-    assert t == 45.0
+    assert t == 50.0
 
-    # Nivel BAJO (IP < 20)
+    # Nivel BAJO (IP < 20) sin siniestros registrados (T = 0.0)
     ip, nivel, s, f, t, c = spatial_service._calcular_scoring(
         total_siniestros=0,
         fallecidos=0,
@@ -87,13 +91,14 @@ def test_calcular_scoring_niveles():
         paraderos_count=0,
     )
     assert nivel == "BAJO"
-    assert ip == 15.0
+    assert t == 0.0
+    assert ip == 6.0
 
 
 def test_calcular_scoring_usa_ponderaciones_vigentes():
     """Verifica que _calcular_scoring consuma dinámicamente crud_service.obtener_ponderaciones()."""
-    # S=10.0, F=30.0, T=45.0, C=100.0
-    # Pesos iniciales (0.35, 0.25, 0.20, 0.20) -> IP = 3.5 + 7.5 + 9.0 + 20.0 = 40.0 (MEDIO)
+    # S=10.0, F=30.0, T=50.0 (sin desglose interanual, siniestros > 0), C=100.0
+    # Pesos iniciales (0.35, 0.25, 0.20, 0.20) -> IP = 3.5 + 7.5 + 10.0 + 20.0 = 41.0 (MEDIO)
     ip_base, nivel_base, s, f, t, c = spatial_service._calcular_scoring(
         total_siniestros=20,
         fallecidos=0,
@@ -103,8 +108,8 @@ def test_calcular_scoring_usa_ponderaciones_vigentes():
         colegios_count=3,
         paraderos_count=1,
     )
-    assert (s, f, t, c) == (10.0, 30.0, 45.0, 100.0)
-    assert ip_base == 40.0
+    assert (s, f, t, c) == (10.0, 30.0, 50.0, 100.0)
+    assert ip_base == 41.0
     assert nivel_base == "MEDIO"
 
     crud_service.calibrar_ponderaciones(
@@ -117,7 +122,7 @@ def test_calcular_scoring_usa_ponderaciones_vigentes():
         )
     )
 
-    # Nuevos pesos (0.10, 0.10, 0.10, 0.70) -> IP = 1.0 + 3.0 + 4.5 + 70.0 = 78.5 (CRITICO)
+    # Nuevos pesos (0.10, 0.10, 0.10, 0.70) -> IP = 1.0 + 3.0 + 5.0 + 70.0 = 79.0 (CRITICO)
     ip_nuevo, nivel_nuevo, _, _, _, _ = spatial_service._calcular_scoring(
         total_siniestros=20,
         fallecidos=0,
@@ -127,13 +132,13 @@ def test_calcular_scoring_usa_ponderaciones_vigentes():
         colegios_count=3,
         paraderos_count=1,
     )
-    assert ip_nuevo == 78.5
+    assert ip_nuevo == 79.0
     assert nivel_nuevo == "CRITICO"
 
 
 def test_capa_publica_y_ranking_usan_ponderaciones_y_version_vigentes():
     """Verifica que mapa público y ranking reflejen pesos y versión calibrados."""
-    # Punto 301: alta severidad (S=100, F=6, T=65, C=30) -> IP inicial 55.5 (ALTO)
+    # Punto 301: alta severidad y alza interanual (S=100, F=6, T=75, C=30) -> IP inicial 57.5 (ALTO)
     p_sev = MagicMock()
     p_sev.id_punto = 301
     p_sev.lon = -73.051
@@ -144,8 +149,10 @@ def test_capa_publica_y_ranking_usan_ponderaciones_y_version_vigentes():
     p_sev.total_graves = 0
     p_sev.total_menos_graves = 0
     p_sev.total_leves = 0
+    p_sev.sin_2024 = 1
+    p_sev.sin_2025 = 3
 
-    # Punto 302: alta frecuencia/contexto (S=10, F=60, T=45, C=100) -> IP inicial 47.5 (ALTO)
+    # Punto 302: alta frecuencia/contexto y baja interanual (S=10, F=60, T=37.5, C=100) -> IP inicial 46.0 (ALTO)
     p_ctx = MagicMock()
     p_ctx.id_punto = 302
     p_ctx.lon = -73.052
@@ -156,6 +163,8 @@ def test_capa_publica_y_ranking_usan_ponderaciones_y_version_vigentes():
     p_ctx.total_graves = 0
     p_ctx.total_menos_graves = 0
     p_ctx.total_leves = 10
+    p_ctx.sin_2024 = 25
+    p_ctx.sin_2025 = 15
 
     mock_db = MagicMock()
     mock_query = MagicMock()
@@ -174,14 +183,16 @@ def test_capa_publica_y_ranking_usan_ponderaciones_y_version_vigentes():
         rank_ini = spatial_service.obtener_ranking(mock_db, comuna="Concepción")
         assert rank_ini.configuracion_version == "v1.0-oficial-2026"
         assert [p.id_punto for p in rank_ini.puntos] == [301, 302]
-        assert [p.indice_prioridad for p in rank_ini.puntos] == [55.5, 47.5]
+        assert [p.indice_prioridad for p in rank_ini.puntos] == [57.5, 46.0]
 
         capa_ini = spatial_service.obtener_capa_riesgo_publico(
             mock_db, comuna="Concepción"
         )
         props_ini = {f.id: f.properties for f in capa_ini.features}
-        assert props_ini[301].indice_prioridad == 55.5
-        assert props_ini[302].indice_prioridad == 47.5
+        assert props_ini[301].indice_prioridad == 57.5
+        assert props_ini[301].tendencia == "ALZA"
+        assert props_ini[302].indice_prioridad == 46.0
+        assert props_ini[302].tendencia == "BAJA"
 
         # Calibrar priorizando frecuencia y contexto
         crud_service.calibrar_ponderaciones(
@@ -194,20 +205,20 @@ def test_capa_publica_y_ranking_usan_ponderaciones_y_version_vigentes():
             )
         )
 
-        # Con nuevos pesos: Punto 302 -> 72.0 (CRITICO) supera a Punto 301 -> 26.2 (MEDIO)
+        # Con nuevos pesos: Punto 302 -> 71.2 (CRITICO) supera a Punto 301 -> 27.2 (MEDIO)
         rank_cal = spatial_service.obtener_ranking(mock_db, comuna="Concepción")
         assert rank_cal.configuracion_version == "v1.1-calibrada-2026"
         assert [p.id_punto for p in rank_cal.puntos] == [302, 301]
-        assert [p.indice_prioridad for p in rank_cal.puntos] == [72.0, 26.2]
+        assert [p.indice_prioridad for p in rank_cal.puntos] == [71.2, 27.2]
         assert [p.nivel_riesgo for p in rank_cal.puntos] == ["CRITICO", "MEDIO"]
 
         capa_cal = spatial_service.obtener_capa_riesgo_publico(
             mock_db, comuna="Concepción"
         )
         props_cal = {f.id: f.properties for f in capa_cal.features}
-        assert props_cal[302].indice_prioridad == 72.0
+        assert props_cal[302].indice_prioridad == 71.2
         assert props_cal[302].nivel_riesgo == "CRITICO"
-        assert props_cal[301].indice_prioridad == 26.2
+        assert props_cal[301].indice_prioridad == 27.2
         assert props_cal[301].nivel_riesgo == "MEDIO"
 
         # Respuesta vacía de ranking también informa la versión vigente calibrada

@@ -10,10 +10,12 @@ Provee funciones para:
 
 import logging
 import math
+import random
 import threading
 from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from fastapi import HTTPException
 
@@ -89,6 +91,96 @@ def _normalizar_comuna_filtro(comuna: Optional[str]) -> str:
     return comuna.strip()
 
 
+_ANIOS_HISTORICOS: Tuple[int, ...] = (2020, 2021, 2022, 2023, 2024, 2025)
+_SerieAnualInput = Union[Mapping[int, int], Sequence[Tuple[int, int]]]
+
+
+def _extraer_entero_opcional(valor: object) -> Optional[int]:
+    """Convierte valores numéricos reales de SQLAlchemy a int, ignorando mocks o nulos."""
+    if valor is None or isinstance(valor, bool):
+        return None
+    if isinstance(valor, (int, float, Decimal)):
+        return int(valor)
+    return None
+
+
+def _extraer_serie_fila(row: object) -> Tuple[Tuple[int, int], ...]:
+    """Extrae la serie interanual (anio, siniestros) efectiva desde una fila agregada."""
+    serie: List[Tuple[int, int]] = []
+    for anio_hist in _ANIOS_HISTORICOS:
+        val = _extraer_entero_opcional(getattr(row, f"sin_{anio_hist}", None))
+        if val is not None and val > 0:
+            serie.append((anio_hist, val))
+    return tuple(serie)
+
+
+def _calcular_tendencia_interanual(
+    serie_anual: Optional[_SerieAnualInput] = None,
+    total_siniestros: int = 0,
+) -> float:
+    """
+    Calcula el factor normalizado de Tendencia Interanual T in [0, 100] (CI-1, RB-2, RB-5).
+
+    Reglas:
+    - Según RB-2, un año sin registros en el período 2020-2025 NO se interpreta como
+      cero siniestros; la regresión opera únicamente sobre los años efectivamente
+      registrados con conteos válidos (> 0).
+    - Con 0 siniestros totales y sin serie válida retorna 0.0.
+    - Con 1 solo año registrado (o sin desglose interanual pero con siniestros > 0),
+      la variación interanual observable es nula -> valor neutro 50.0 (ESTABLE).
+    - Con k >= 2 años registrados (t_1 < ... < t_k), estima la pendiente lineal por
+      Mínimos Cuadrados Ordinarios (m, en siniestros/año) y calcula la variación
+      relativa acumulada sobre el horizonte observado respecto al promedio anual:
+          delta_rel = (m * (t_k - t_1)) / y_media
+          T = clip(50.0 + 25.0 * delta_rel, 0.0, 100.0)
+    """
+    por_anio: Dict[int, int] = {}
+    if serie_anual is not None:
+        pares = serie_anual.items() if isinstance(serie_anual, Mapping) else serie_anual
+        for anio_raw, conteo_raw in pares:
+            anio_val = _extraer_entero_opcional(anio_raw)
+            conteo_val = _extraer_entero_opcional(conteo_raw)
+            if anio_val is not None and conteo_val is not None and conteo_val > 0:
+                por_anio[anio_val] = por_anio.get(anio_val, 0) + conteo_val
+
+    puntos_temporales = sorted(por_anio.items())
+    k = len(puntos_temporales)
+    if k == 0:
+        return 50.0 if total_siniestros > 0 else 0.0
+    if k == 1:
+        return 50.0
+
+    anios = [float(par[0]) for par in puntos_temporales]
+    conteos = [float(par[1]) for par in puntos_temporales]
+    t_media = sum(anios) / k
+    y_media = sum(conteos) / k
+    if y_media <= 0.0:
+        return 0.0
+
+    s_tt = sum((t - t_media) ** 2 for t in anios)
+    if s_tt <= 0.0:
+        return 50.0
+
+    pendiente_m = (
+        sum((t - t_media) * (y - y_media) for t, y in zip(anios, conteos)) / s_tt
+    )
+    horizonte = anios[-1] - anios[0]
+    delta_rel = (pendiente_m * horizonte) / y_media
+    t_norm = round(min(100.0, max(0.0, 50.0 + 25.0 * delta_rel)), 1)
+    return 0.0 if t_norm == 0.0 else t_norm
+
+
+def _clasificar_tendencia(tendencia_t: float, total_siniestros: int = 1) -> str:
+    """Clasifica el factor T normalizado en etiqueta pública (ALZA | ESTABLE | BAJA)."""
+    if total_siniestros <= 0:
+        return "ESTABLE"
+    if tendencia_t >= 55.0:
+        return "ALZA"
+    if tendencia_t <= 45.0:
+        return "BAJA"
+    return "ESTABLE"
+
+
 def _calcular_scoring(
     total_siniestros: int,
     fallecidos: int,
@@ -98,6 +190,7 @@ def _calcular_scoring(
     colegios_count: int = 0,
     paraderos_count: int = 0,
     ponderaciones: Optional[PonderacionesScoringDto] = None,
+    serie_anual: Optional[_SerieAnualInput] = None,
 ) -> Tuple[float, str, float, float, float, float]:
     """
     Calcula severidad (S), frecuencia (F), tendencia (T), contexto (C)
@@ -110,22 +203,37 @@ def _calcular_scoring(
         else crud_service.obtener_ponderaciones()
     )
 
-    raw_s = fallecidos * 25.0 + graves * 8.0 + menos_graves * 3.0 + leves * 1.0
-    severidad_s = round(min(100.0, raw_s), 1)
+    raw_s = (
+        max(0, fallecidos) * 25.0
+        + max(0, graves) * 8.0
+        + max(0, menos_graves) * 3.0
+        + max(0, leves) * 1.0
+    )
+    severidad_s = round(min(100.0, max(0.0, raw_s)), 1)
 
-    frecuencia_f = round(min(100.0, total_siniestros * 1.5), 1)
-    tendencia_t = 65.0 if fallecidos > 0 else 45.0
+    frecuencia_f = round(min(100.0, max(0.0, total_siniestros * 1.5)), 1)
+    tendencia_t = _calcular_tendencia_interanual(
+        serie_anual=serie_anual,
+        total_siniestros=total_siniestros,
+    )
     contexto_c = round(
-        min(100.0, colegios_count * 20.0 + paraderos_count * 10.0 + 30.0), 1
+        min(
+            100.0,
+            max(
+                0.0,
+                max(0, colegios_count) * 20.0 + max(0, paraderos_count) * 10.0 + 30.0,
+            ),
+        ),
+        1,
     )
 
-    ip = round(
+    ip_raw = (
         pesos.w_severidad * severidad_s
         + pesos.w_frecuencia * frecuencia_f
         + pesos.w_tendencia * tendencia_t
-        + pesos.w_contexto * contexto_c,
-        1,
+        + pesos.w_contexto * contexto_c
     )
+    ip = round(min(100.0, max(0.0, ip_raw)), 1)
 
     if ip >= 70.0:
         nivel = "CRITICO"
@@ -139,15 +247,253 @@ def _calcular_scoring(
     return ip, nivel, severidad_s, frecuencia_f, tendencia_t, contexto_c
 
 
+def _correlacion_spearman(
+    orden_base: Sequence[int], orden_actual: Sequence[int]
+) -> float:
+    """Coeficiente de correlación de rangos de Spearman exacto entre dos permutaciones."""
+    n = len(orden_base)
+    if n <= 1:
+        return 1.0
+    pos_base = {pid: idx + 1 for idx, pid in enumerate(orden_base)}
+    pos_act = {pid: idx + 1 for idx, pid in enumerate(orden_actual)}
+    suma_d2 = sum((pos_base[pid] - pos_act[pid]) ** 2 for pid in orden_base)
+    return 1.0 - (6.0 * suma_d2) / (n * (n * n - 1))
+
+
+def evaluar_sensibilidad_montecarlo(
+    puntos_evaluados: Sequence[Union[Mapping[str, Any], Any]],
+    ponderaciones_base: Optional[PonderacionesScoringDto] = None,
+    n_iteraciones: int = 1000,
+    variacion_relativa: float = 0.20,
+    top_k: int = 10,
+    semilla: int = 42,
+) -> Dict[str, Any]:
+    """
+    Simulación Monte Carlo de sensibilidad del orden de prioridad ante variaciones
+    estocásticas de las ponderaciones en el símplex suma(w_i) = 1, w_i >= 0 (CI-1, Tabla 2.7 SRS).
+    """
+    if n_iteraciones < 1:
+        raise ValueError("n_iteraciones debe ser >= 1")
+    if not (0.0 <= variacion_relativa <= 1.0):
+        raise ValueError("variacion_relativa debe estar en el rango [0.0, 1.0]")
+
+    pesos_ref = (
+        ponderaciones_base
+        if ponderaciones_base is not None
+        else crud_service.obtener_ponderaciones()
+    )
+
+    def _leer_campo(obj: Any, clave: str, defecto: Any = None) -> Any:
+        if isinstance(obj, Mapping):
+            return obj.get(clave, defecto)
+        return getattr(obj, clave, defecto)
+
+    perfiles: List[Tuple[int, float, float, float, float, int, int, int]] = []
+    for idx, item in enumerate(puntos_evaluados):
+        id_p = int(_leer_campo(item, "id_punto", idx + 1))
+        tot_sin = int(_leer_campo(item, "total_siniestros", 0) or 0)
+        fall = int(
+            _leer_campo(item, "total_fallecidos", _leer_campo(item, "fallecidos", 0))
+            or 0
+        )
+        grav = int(
+            _leer_campo(item, "total_graves", _leer_campo(item, "graves", 0)) or 0
+        )
+
+        s_pre = _leer_campo(item, "severidad_s")
+        f_pre = _leer_campo(item, "frecuencia_f")
+        t_pre = _leer_campo(item, "tendencia_t")
+        c_pre = _leer_campo(item, "contexto_c")
+
+        if (
+            s_pre is not None
+            and f_pre is not None
+            and t_pre is not None
+            and c_pre is not None
+        ):
+            s_val = float(s_pre)
+            f_val = float(f_pre)
+            t_val = float(t_pre)
+            c_val = float(c_pre)
+        else:
+            _, _, s_val, f_val, t_val, c_val = _calcular_scoring(
+                total_siniestros=tot_sin,
+                fallecidos=fall,
+                graves=grav,
+                menos_graves=int(_leer_campo(item, "menos_graves", 0) or 0),
+                leves=int(_leer_campo(item, "leves", 0) or 0),
+                colegios_count=int(_leer_campo(item, "colegios_count", 0) or 0),
+                paraderos_count=int(_leer_campo(item, "paraderos_count", 0) or 0),
+                ponderaciones=pesos_ref,
+                serie_anual=_leer_campo(item, "serie_anual"),
+            )
+
+        perfiles.append((id_p, s_val, f_val, t_val, c_val, fall, grav, tot_sin))
+
+    if not perfiles:
+        return {
+            "n_iteraciones": n_iteraciones,
+            "variacion_relativa": variacion_relativa,
+            "top_k_evaluado": 0,
+            "ranking_base": [],
+            "spearman_media": 1.0,
+            "spearman_min": 1.0,
+            "spearman_p05": 1.0,
+            "retencion_top_k_media": 1.0,
+            "retencion_top_k_min": 1.0,
+            "estabilidad_top_1": 1.0,
+            "ip_global_min": 0.0,
+            "ip_global_max": 0.0,
+            "estabilidad_por_punto": {},
+        }
+
+    def _evaluar_con_pesos(
+        ws: float, wf: float, wt: float, wc: float
+    ) -> Tuple[List[int], Dict[int, float]]:
+        evaluados = []
+        ips_map: Dict[int, float] = {}
+        for id_p, s_v, f_v, t_v, c_v, fall, grav, tot_sin in perfiles:
+            ip_v = round(
+                min(100.0, max(0.0, ws * s_v + wf * f_v + wt * t_v + wc * c_v)), 1
+            )
+            ips_map[id_p] = ip_v
+            # RB-7: IP desc, fallecidos desc, graves desc, total_siniestros desc, id_punto asc
+            evaluados.append((-ip_v, -fall, -grav, -tot_sin, id_p))
+        evaluados.sort()
+        return [ev[4] for ev in evaluados], ips_map
+
+    orden_base, ips_base = _evaluar_con_pesos(
+        pesos_ref.w_severidad,
+        pesos_ref.w_frecuencia,
+        pesos_ref.w_tendencia,
+        pesos_ref.w_contexto,
+    )
+    k_eff = min(max(1, top_k), len(orden_base))
+    top_k_base = set(orden_base[:k_eff])
+    lider_base = orden_base[0]
+
+    rng = random.Random(semilla)
+    w0 = (
+        pesos_ref.w_severidad,
+        pesos_ref.w_frecuencia,
+        pesos_ref.w_tendencia,
+        pesos_ref.w_contexto,
+    )
+
+    spearman_vals: List[float] = []
+    retencion_vals: List[float] = []
+    aciertos_top_1 = 0
+    ip_global_min = 100.0
+    ip_global_max = 0.0
+
+    suma_ips: Dict[int, float] = {p[0]: 0.0 for p in perfiles}
+    min_ips: Dict[int, float] = {p[0]: 100.0 for p in perfiles}
+    max_ips: Dict[int, float] = {p[0]: 0.0 for p in perfiles}
+    suma_rangos: Dict[int, float] = {p[0]: 0.0 for p in perfiles}
+    apariciones_top_k: Dict[int, int] = {p[0]: 0 for p in perfiles}
+
+    for _ in range(n_iteraciones):
+        crudos = [
+            max(0.0, wb * (1.0 + rng.uniform(-variacion_relativa, variacion_relativa)))
+            for wb in w0
+        ]
+        suma_w = sum(crudos)
+        if suma_w <= 0.0:
+            ws, wf, wt, wc = 0.25, 0.25, 0.25, 0.25
+        else:
+            ws, wf, wt, wc = (c / suma_w for c in crudos)
+
+        orden_sim, ips_sim = _evaluar_con_pesos(ws, wf, wt, wc)
+        spearman_vals.append(_correlacion_spearman(orden_base, orden_sim))
+
+        top_k_sim = set(orden_sim[:k_eff])
+        retencion_vals.append(len(top_k_base & top_k_sim) / k_eff)
+        if orden_sim[0] == lider_base:
+            aciertos_top_1 += 1
+
+        for rank_idx, id_p in enumerate(orden_sim):
+            ip_val = ips_sim[id_p]
+            if ip_val < ip_global_min:
+                ip_global_min = ip_val
+            if ip_val > ip_global_max:
+                ip_global_max = ip_val
+            suma_ips[id_p] += ip_val
+            min_ips[id_p] = min(min_ips[id_p], ip_val)
+            max_ips[id_p] = max(max_ips[id_p], ip_val)
+            suma_rangos[id_p] += rank_idx + 1
+            if rank_idx < k_eff:
+                apariciones_top_k[id_p] += 1
+
+    spearman_ordenados = sorted(spearman_vals)
+    idx_p05 = min(
+        len(spearman_ordenados) - 1, max(0, int(0.05 * len(spearman_ordenados)))
+    )
+
+    resumen_puntos: Dict[int, Dict[str, float]] = {}
+    for id_p, *_ in perfiles:
+        resumen_puntos[id_p] = {
+            "ip_base": ips_base[id_p],
+            "ip_media": round(suma_ips[id_p] / n_iteraciones, 2),
+            "ip_min": min_ips[id_p],
+            "ip_max": max_ips[id_p],
+            "rango_medio": round(suma_rangos[id_p] / n_iteraciones, 2),
+            "probabilidad_top_k": round(apariciones_top_k[id_p] / n_iteraciones, 4),
+        }
+
+    return {
+        "n_iteraciones": n_iteraciones,
+        "variacion_relativa": variacion_relativa,
+        "top_k_evaluado": k_eff,
+        "ranking_base": orden_base,
+        "spearman_media": round(sum(spearman_vals) / n_iteraciones, 4),
+        "spearman_min": round(spearman_ordenados[0], 4),
+        "spearman_p05": round(spearman_ordenados[idx_p05], 4),
+        "retencion_top_k_media": round(sum(retencion_vals) / n_iteraciones, 4),
+        "retencion_top_k_min": round(min(retencion_vals), 4),
+        "estabilidad_top_1": round(aciertos_top_1 / n_iteraciones, 4),
+        "ip_global_min": ip_global_min,
+        "ip_global_max": ip_global_max,
+        "estabilidad_por_punto": resumen_puntos,
+    }
+
+
 _ENTORNO_CACHE: Optional[Dict[int, Tuple[int, int]]] = None
 _ALERTS_PUNTOS_CACHE: Optional[Tuple[Tuple[int, float, float, int, int], ...]] = None
 _RANKING_BASE_CACHE: Dict[
     Tuple[str, int, int],
-    Tuple[Tuple[int, float, float, str, int, int, int, int, int], ...],
+    Tuple[
+        Tuple[
+            int,
+            float,
+            float,
+            str,
+            int,
+            int,
+            int,
+            int,
+            int,
+            Tuple[Tuple[int, int], ...],
+        ],
+        ...,
+    ],
 ] = {}
 _CAPA_BASE_CACHE: Dict[
     Tuple[str, Optional[int]],
-    Tuple[Tuple[int, float, float, str, int, int, int, int, int], ...],
+    Tuple[
+        Tuple[
+            int,
+            float,
+            float,
+            str,
+            int,
+            int,
+            int,
+            int,
+            int,
+            Tuple[Tuple[int, int], ...],
+        ],
+        ...,
+    ],
 ] = {}
 _ENTORNO_CACHE_LOCK = threading.Lock()
 _SALIDA_QUERY_LOCK = threading.Lock()
@@ -251,6 +597,12 @@ def obtener_capa_riesgo_publico(
                     "total_menos_graves"
                 ),
                 func.coalesce(func.sum(Registro.leves), 0).label("total_leves"),
+                *[
+                    func.sum(Registro.cantidad_siniestros)
+                    .filter(Registro.anio == anio_hist)
+                    .label(f"sin_{anio_hist}")
+                    for anio_hist in _ANIOS_HISTORICOS
+                ],
             )
             .join(Comuna, ST_Contains(Comuna.geometry, PuntoCritico.geometry))
             .outerjoin(Registro, Registro.id_punto == PuntoCritico.id_punto)
@@ -305,6 +657,7 @@ def obtener_capa_riesgo_publico(
                             int(r.total_graves),
                             int(r.total_menos_graves),
                             int(r.total_leves),
+                            _extraer_serie_fila(r),
                         )
                     )
                 return tuple(parsed)
@@ -333,9 +686,10 @@ def obtener_capa_riesgo_publico(
             tot_grav,
             tot_mgrav,
             tot_lev,
+            serie_anual,
         ) in base_rows:
             colegios, paraderos = entorno.get(id_punto, (0, 0))
-            ip, nivel, _, _, _, _ = _calcular_scoring(
+            ip, nivel, _, _, t_val, _ = _calcular_scoring(
                 total_siniestros=tot_sin,
                 fallecidos=tot_fall,
                 graves=tot_grav,
@@ -344,6 +698,7 @@ def obtener_capa_riesgo_publico(
                 colegios_count=colegios,
                 paraderos_count=paraderos,
                 ponderaciones=ponderaciones,
+                serie_anual=serie_anual,
             )
 
             nombre_punto = f"Punto Crítico #{id_punto} ({nombre_comuna_disp})"
@@ -365,7 +720,7 @@ def obtener_capa_riesgo_publico(
                         total_siniestros=tot_sin,
                         total_fallecidos=tot_fall,
                         total_graves=tot_grav,
-                        tendencia="ALZA" if tot_fall > 0 else "ESTABLE",
+                        tendencia=_clasificar_tendencia(t_val, tot_sin),
                         resumen_publico=f"Sector con {tot_sin} siniestros registrados y prioridad relativa {nivel}.",
                     ),
                 )
@@ -417,6 +772,12 @@ def obtener_ranking(
                     "total_menos_graves"
                 ),
                 func.coalesce(func.sum(Registro.leves), 0).label("total_leves"),
+                *[
+                    func.sum(Registro.cantidad_siniestros)
+                    .filter(Registro.anio == anio_hist)
+                    .label(f"sin_{anio_hist}")
+                    for anio_hist in _ANIOS_HISTORICOS
+                ],
             )
             .join(Comuna, ST_Contains(Comuna.geometry, PuntoCritico.geometry))
             .outerjoin(
@@ -456,6 +817,7 @@ def obtener_ranking(
                             int(r.total_graves or 0),
                             int(r.total_menos_graves or 0),
                             int(r.total_leves or 0),
+                            _extraer_serie_fila(r),
                         )
                     )
                 return tuple(parsed)
@@ -499,6 +861,7 @@ def obtener_ranking(
             tot_grav,
             tot_mgrav,
             tot_lev,
+            serie_anual,
         ) in base_rows:
             if tot_sin > 0:
                 colegios, paraderos = entorno.get(id_punto, (0, 0))
@@ -511,6 +874,7 @@ def obtener_ranking(
                     colegios_count=colegios,
                     paraderos_count=paraderos,
                     ponderaciones=ponderaciones,
+                    serie_anual=serie_anual,
                 )
                 candidatos.append(
                     (
@@ -714,6 +1078,11 @@ def obtener_detalle_punto(
             or 0
         )
 
+        serie_anual = [
+            (r.anio, r.cantidad_siniestros)
+            for r in registros
+            if r.cantidad_siniestros and r.cantidad_siniestros > 0
+        ]
         ponderaciones = crud_service.obtener_ponderaciones()
         ip, nivel, s, f, t, c = _calcular_scoring(
             total_siniestros=total_sin,
@@ -724,6 +1093,7 @@ def obtener_detalle_punto(
             colegios_count=len(colegios),
             paraderos_count=len(paraderos),
             ponderaciones=ponderaciones,
+            serie_anual=serie_anual,
         )
 
         nombre_comuna_disp = "Concepción"
