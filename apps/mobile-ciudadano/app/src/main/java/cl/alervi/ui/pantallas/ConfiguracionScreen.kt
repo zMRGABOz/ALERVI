@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,9 +46,12 @@ import cl.alervi.ui.estado.EstadoConfiguracion
 import cl.alervi.ui.estado.EstadoPermisoUbicacion
 import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.BordeAlervi
+import cl.alervi.ui.theme.BordeControl
+import cl.alervi.ui.theme.ExitoTexto
 import cl.alervi.ui.theme.FondoAlervi
+import cl.alervi.ui.theme.PrimarioAlervi
 import cl.alervi.ui.theme.RiesgoCritico
-import cl.alervi.ui.theme.TealActivo
+import cl.alervi.ui.theme.SuperficieAlervi
 import cl.alervi.ui.theme.TextoPrincipal
 import cl.alervi.ui.theme.TextoSecundario
 import cl.alervi.ui.util.Formato
@@ -115,7 +119,7 @@ private fun TarjetaEstadoSistema(estado: EstadoConfiguracion) {
         when (estado.permiso) {
             EstadoPermisoUbicacion.CONCEDIDO ->
                 Triple(
-                    TealActivo,
+                    ExitoTexto,
                     stringResource(R.string.configuracion_ubicacion_concedida),
                     listOf(
                         stringResource(R.string.configuracion_piloto),
@@ -214,6 +218,15 @@ private fun TarjetaPreferencias(
                 Switch(
                     checked = estado.alertasActivas,
                     onCheckedChange = null,
+                    colors =
+                        SwitchDefaults.colors(
+                            checkedThumbColor = SuperficieAlervi,
+                            checkedTrackColor = PrimarioAlervi,
+                            checkedBorderColor = PrimarioAlervi,
+                            uncheckedThumbColor = BordeControl,
+                            uncheckedTrackColor = SuperficieAlervi,
+                            uncheckedBorderColor = BordeControl,
+                        ),
                 )
             }
             HorizontalDivider(
@@ -264,7 +277,7 @@ private fun TarjetaPreferencias(
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
-                        tint = TealActivo,
+                        tint = ExitoTexto,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -306,7 +319,7 @@ private fun OpcionUmbralSeveridad(
             onClick = null,
             colors =
                 RadioButtonDefaults.colors(
-                    selectedColor = TealActivo,
+                    selectedColor = PrimarioAlervi,
                     unselectedColor = TextoSecundario,
                 ),
         )
@@ -376,7 +389,7 @@ private fun TarjetaSobreAlervi() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF101216)
+@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
 @Composable
 private fun ConfiguracionScreenPreview() {
     AlerviTheme {

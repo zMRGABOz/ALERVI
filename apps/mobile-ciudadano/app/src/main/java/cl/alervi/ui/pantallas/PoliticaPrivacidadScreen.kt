@@ -14,12 +14,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cl.alervi.R
 import cl.alervi.ui.components.CabeceraPantalla
 import cl.alervi.ui.components.TarjetaAlervi
+import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.FondoAlervi
-import cl.alervi.ui.theme.TextoPrincipalSuave
+import cl.alervi.ui.theme.TextoPrincipal
 
 /**
  * Pantalla de política de privacidad (E1 §5.3: accesible desde Bienvenida,
@@ -55,10 +57,18 @@ fun PoliticaPrivacidadScreen(
                 Text(
                     text = stringResource(R.string.privacidad_texto),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextoPrincipalSuave,
+                    color = TextoPrincipal,
                     modifier = Modifier.padding(20.dp),
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
+@Composable
+private fun PoliticaPrivacidadScreenPreview() {
+    AlerviTheme {
+        PoliticaPrivacidadScreen(onVolver = {})
     }
 }

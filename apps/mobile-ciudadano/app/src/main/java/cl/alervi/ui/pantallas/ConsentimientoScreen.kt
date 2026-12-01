@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
@@ -44,12 +45,12 @@ import cl.alervi.ui.components.TituloSeccion
 import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.BordeAlervi
 import cl.alervi.ui.theme.FondoAlervi
-import cl.alervi.ui.theme.SuperficieAlervi
-import cl.alervi.ui.theme.TealAcento
-import cl.alervi.ui.theme.TealActivo
+import cl.alervi.ui.theme.FondoSeleccionado
+import cl.alervi.ui.theme.PrimarioAlervi
+import cl.alervi.ui.theme.SuperficieAtenuada
 import cl.alervi.ui.theme.TextoPrincipal
-import cl.alervi.ui.theme.TextoPrincipalSuave
 import cl.alervi.ui.theme.TextoSecundario
+import cl.alervi.ui.theme.TituloAlervi
 
 /**
  * Pantalla 02 · Consentimiento informado (mock 02, E1 §5.3).
@@ -90,14 +91,13 @@ fun ConsentimientoScreen(
                 modifier =
                     Modifier
                         .size(88.dp)
-                        .background(color = SuperficieAlervi, shape = CircleShape)
-                        .border(width = 1.dp, color = BordeAlervi, shape = CircleShape),
+                        .background(color = FondoSeleccionado, shape = CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.LocationOn,
                     contentDescription = null,
-                    tint = TealActivo,
+                    tint = PrimarioAlervi,
                     modifier = Modifier.size(40.dp),
                 )
             }
@@ -105,14 +105,14 @@ fun ConsentimientoScreen(
             Text(
                 text = stringResource(R.string.consentimiento_titulo),
                 style = MaterialTheme.typography.headlineMedium,
-                color = TextoPrincipal,
+                color = TituloAlervi,
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.consentimiento_intro),
                 style = MaterialTheme.typography.bodyLarge,
-                color = TextoPrincipalSuave,
+                color = TextoSecundario,
             )
             Spacer(Modifier.height(20.dp))
             TarjetaPermiso(
@@ -135,11 +135,17 @@ fun ConsentimientoScreen(
             Spacer(Modifier.height(24.dp))
             TituloSeccion(texto = stringResource(R.string.consentimiento_seccion_texto))
             Spacer(Modifier.height(12.dp))
-            TarjetaAlervi(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(color = SuperficieAtenuada, shape = RoundedCornerShape(12.dp))
+                        .border(width = 1.dp, color = BordeAlervi, shape = RoundedCornerShape(12.dp)),
+            ) {
                 Text(
                     text = stringResource(R.string.consentimiento_texto_integro),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextoPrincipalSuave,
+                    color = TextoPrincipal,
                     modifier = Modifier.padding(16.dp),
                 )
             }
@@ -192,7 +198,7 @@ private fun TarjetaPermiso(
                     Modifier
                         .size(44.dp)
                         .background(
-                            color = TealAcento.copy(alpha = 0.16f),
+                            color = FondoSeleccionado,
                             shape = CircleShape,
                         ),
                 contentAlignment = Alignment.Center,
@@ -200,7 +206,7 @@ private fun TarjetaPermiso(
                 Icon(
                     imageVector = icono,
                     contentDescription = null,
-                    tint = TealActivo,
+                    tint = PrimarioAlervi,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -222,7 +228,7 @@ private fun TarjetaPermiso(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF101216)
+@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
 @Composable
 private fun ConsentimientoScreenPreview() {
     AlerviTheme {
