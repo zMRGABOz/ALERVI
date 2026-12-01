@@ -3,6 +3,7 @@ package cl.alervi.ui.components
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.annotation.SuppressLint
 import android.view.Gravity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -346,6 +347,7 @@ private class ControlUbicacionMapa {
     }
 
     /** Oculta el punto azul sin desmontar la capa del estilo (TC-27). */
+    @SuppressLint("MissingPermission")
     fun desactivar() {
         runCatching {
             componente?.takeIf { it.isLocationComponentActivated }?.setLocationComponentEnabled(false)
@@ -432,6 +434,7 @@ private fun permisoSistemaConcedido(contexto: Context): Boolean =
  * sigue al usuario automáticamente: el centrado es una acción explícita
  * del botón (RD-04).
  */
+@SuppressLint("MissingPermission")
 private fun activarComponenteUbicacion(
     contexto: Context,
     mapa: MapLibreMap,
