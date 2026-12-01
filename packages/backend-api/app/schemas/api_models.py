@@ -480,6 +480,11 @@ class AlertCheckRequest(BaseModel):
     heading_degrees: Optional[float] = Field(None, ge=0.0, le=360.0, example=45.0)
     accuracy_m: Optional[float] = Field(None, ge=0.0, example=8.5)
     timestamp: str = Field(..., example="2026-11-03T02:30:00Z")
+    puntos_ya_advertidos_sesion: List[int] = Field(
+        default_factory=list,
+        example=[101, 105],
+        description="IDs de puntos críticos ya advertidos en la sesión activa de alertas (RB-14, TC-29).",
+    )
 
 
 class AlertDetail(BaseModel):

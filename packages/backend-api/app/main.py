@@ -351,11 +351,45 @@ async def get_detalle_punto_tecnico(
     id_punto: int = Path(
         ..., description="Identificador único del punto crítico", examples=[101]
     ),
+    anio: Optional[int] = Query(
+        None, description="Filtrar cálculo para un año específico (2020-2025)"
+    ),
+    periodo_inicio: Optional[int] = Query(
+        None, description="Año de inicio del rango temporal analizado"
+    ),
+    periodo_fin: Optional[int] = Query(
+        None, description="Año de término del rango temporal analizado"
+    ),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user),
 ):
     """Detalle del punto, desglose de factores y explicación del índice (RF-3)."""
-    detalle = spatial_service.obtener_detalle_punto(db, id_punto)
+    if anio is not None:
+        if (periodo_inicio is not None and periodo_inicio != anio) or (
+            periodo_fin is not None and periodo_fin != anio
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Parámetros temporales contradictorios: no se puede especificar 'anio' junto con un intervalo diferente.",
+            )
+        p_ini: Optional[int] = anio
+        p_fin: Optional[int] = anio
+    else:
+        p_ini = periodo_inicio
+        p_fin = periodo_fin
+        if p_ini is not None and p_fin is not None and p_ini > p_fin:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El año de inicio (periodo_inicio) no puede ser mayor que el año de fin (periodo_fin).",
+            )
+
+    detalle = spatial_service.obtener_detalle_punto(
+        db,
+        id_punto,
+        anio=anio,
+        periodo_inicio=p_ini,
+        periodo_fin=p_fin,
+    )
     if not detalle:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

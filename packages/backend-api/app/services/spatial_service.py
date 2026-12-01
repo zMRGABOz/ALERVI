@@ -607,9 +607,13 @@ def obtener_ranking(
 
 @persistent
 def obtener_detalle_punto(
-    db: Session, id_punto: int
+    db: Session,
+    id_punto: int,
+    anio: Optional[int] = None,
+    periodo_inicio: Optional[int] = None,
+    periodo_fin: Optional[int] = None,
 ) -> Optional[PuntoCriticoTecnicoDetail]:
-    """Obtiene el detalle analítico completo de un punto crítico con entorno urbano."""
+    """Obtiene el detalle analítico completo de un punto crítico con entorno urbano y filtro temporal opcional."""
     try:
         punto_row = (
             db.query(
@@ -627,12 +631,20 @@ def obtener_detalle_punto(
         if not punto_row:
             return None
 
-        registros = (
-            db.query(Registro)
-            .filter(Registro.id_punto == id_punto)
-            .order_by(desc(Registro.anio))
-            .all()
-        )
+        if anio is not None:
+            p_ini: Optional[int] = anio
+            p_fin: Optional[int] = anio
+        else:
+            p_ini = periodo_inicio
+            p_fin = periodo_fin
+
+        reg_query = db.query(Registro).filter(Registro.id_punto == id_punto)
+        if p_ini is not None:
+            reg_query = reg_query.filter(Registro.anio >= p_ini)
+        if p_fin is not None:
+            reg_query = reg_query.filter(Registro.anio <= p_fin)
+
+        registros = reg_query.order_by(desc(Registro.anio)).all()
 
         historico_anual = [
             HistoricoSiniestrosAnual(
@@ -725,6 +737,16 @@ def obtener_detalle_punto(
         )
         nombre_interseccion = f"Punto #{id_punto} ({ref_urbana})"
 
+        if p_ini is not None and p_fin is not None:
+            periodo_desc = str(p_ini) if p_ini == p_fin else f"{p_ini}-{p_fin}"
+            sufijo_periodo = f"en período {periodo_desc}"
+        elif p_ini is not None:
+            sufijo_periodo = f"desde {p_ini}"
+        elif p_fin is not None:
+            sufijo_periodo = f"hasta {p_fin}"
+        else:
+            sufijo_periodo = "en serie histórica"
+
         return PuntoCriticoTecnicoDetail(
             id_punto=id_punto,
             nombre_interseccion=nombre_interseccion,
@@ -759,7 +781,7 @@ def obtener_detalle_punto(
                 paradero_mas_cercano=paradero_top,
             ),
             total_fichas_inspeccion=total_fichas,
-            explicacion_tecnica=f"Intersección evaluada con {total_sin} siniestros y {total_fall} fallecidos en serie histórica.",
+            explicacion_tecnica=f"Intersección evaluada con {total_sin} siniestros y {total_fall} fallecidos {sufijo_periodo}.",
             advertencia_legal="El índice expresa prioridad relativa dentro de Concepción (RB-6).",
         )
     except Exception:
@@ -816,23 +838,74 @@ def _obtener_puntos_alertas_cacheados(
         return _ALERTS_PUNTOS_CACHE
 
 
+_ALERT_MAX_ANTIGUEDAD_S = 5.0
+_ALERT_MAX_ACCURACY_M = 30.0
+_ALERT_MIN_SPEED_MPS = 1.38
+_ALERT_MAX_TTC_S = 12.0
+
+
+def _parse_timestamp_utc(raw_ts: Optional[str]) -> Optional[datetime]:
+    """Parsea una marca de tiempo ISO 8601 y la normaliza a UTC."""
+    if not raw_ts or not isinstance(raw_ts, str):
+        return None
+    ts_str = raw_ts.strip()
+    if not ts_str:
+        return None
+    if ts_str.endswith("Z"):
+        ts_str = ts_str[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(ts_str)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 @persistent
 def evaluar_alerta_proximidad(
-    db: Session, payload: AlertCheckRequest
+    db: Session,
+    payload: AlertCheckRequest,
+    ahora: Optional[datetime] = None,
 ) -> AlertCheckResponse:
-    """Evalúa la posición instantánea del vehículo con PostGIS para emitir alerta sonora/visual (RF-8)."""
+    """Evalúa la posición instantánea del vehículo con PostGIS para emitir alerta sonora/visual (RF-8, RB-13, RB-14)."""
     try:
+        # RB-13: Antigüedad de ubicación <= 5 s
+        ahora_utc = (
+            ahora.astimezone(timezone.utc)
+            if ahora is not None
+            else datetime.now(timezone.utc)
+        )
+        ts_utc = _parse_timestamp_utc(getattr(payload, "timestamp", None))
+        if (
+            ts_utc is None
+            or (ahora_utc - ts_utc).total_seconds() > _ALERT_MAX_ANTIGUEDAD_S
+        ):
+            return AlertCheckResponse(
+                alerta_activa=False,
+                telemetria_status="TELEMETRIA_OBSOLETA",
+                alerta=None,
+            )
+
+        # RB-13: Precisión GPS <= 30 m
+        accuracy_m = getattr(payload, "accuracy_m", None)
+        if accuracy_m is not None and accuracy_m > _ALERT_MAX_ACCURACY_M:
+            return AlertCheckResponse(
+                alerta_activa=False,
+                telemetria_status="BAJA_PRECISION_GPS",
+                alerta=None,
+            )
+
         lat = getattr(payload, "latitude", getattr(payload, "latitud", -36.8271))
         lon = getattr(payload, "longitude", getattr(payload, "longitud", -73.0543))
 
+        # RB-13: Velocidad instantánea >= 1,38 m/s (≈ 5 km/h)
         vel_mps = getattr(payload, "speed_mps", None)
-        if vel_mps is not None:
-            vel_kmh = vel_mps * 3.6
-        else:
+        if vel_mps is None:
             vel_kmh = getattr(payload, "velocidad_kmh", 0.0) or 0.0
             vel_mps = vel_kmh * (1000.0 / 3600.0)
 
-        if vel_kmh < 5.0:
+        if vel_mps < _ALERT_MIN_SPEED_MPS:
             return AlertCheckResponse(
                 alerta_activa=False,
                 telemetria_status="SUPRIMIDO_VELOCIDAD_BAJA",
@@ -918,7 +991,10 @@ def evaluar_alerta_proximidad(
         meters_per_deg_lat = 111132.95
         meters_per_deg_lon = 111132.95 * math.cos(math.radians(lat))
 
+        ya_advertidos = set(getattr(payload, "puntos_ya_advertidos_sesion", None) or ())
+
         en_direccion_acercamiento = 0
+        suprimidos_ya_advertidos = 0
         convergentes = []
 
         for p in candidatos:
@@ -941,17 +1017,23 @@ def evaluar_alerta_proximidad(
                 dist_m = float(dist_m)
 
             ttc_seg = dist_m / vel_mps if vel_mps > 0 else 999.0
-            if ttc_seg > 12.0:
+            if ttc_seg > _ALERT_MAX_TTC_S:
                 continue
 
-            convergentes.append((ttc_seg, getattr(p, "id_punto", 0), dist_m, p))
+            p_id = getattr(p, "id_punto", 0)
+            if p_id in ya_advertidos:
+                suprimidos_ya_advertidos += 1
+                continue
+
+            convergentes.append((ttc_seg, p_id, dist_m, p))
 
         if not convergentes:
-            motivo = (
-                "SUPRIMIDO_TTC_MAYOR_12S"
-                if en_direccion_acercamiento > 0
-                else "SUPRIMIDO_TRAYECTORIA_DIVERGENTE"
-            )
+            if suprimidos_ya_advertidos > 0:
+                motivo = "SUPRIMIDO_PUNTO_YA_ADVERTIDO"
+            elif en_direccion_acercamiento > 0:
+                motivo = "SUPRIMIDO_TTC_MAYOR_12S"
+            else:
+                motivo = "SUPRIMIDO_TRAYECTORIA_DIVERGENTE"
             return AlertCheckResponse(
                 alerta_activa=False,
                 telemetria_status=motivo,
