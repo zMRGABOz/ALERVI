@@ -108,15 +108,15 @@ private const val ZOOM_ESCALA_2 = 13f
 private const val ZOOM_ESCALA_3 = 15f
 private const val ZOOM_ESCALA_4 = 17f
 
-private const val RADIO_ZOOM_11_DP = 2.2f
-private const val RADIO_ZOOM_13_DP = 4.0f
-private const val RADIO_ZOOM_15_DP = 6.5f
-private const val RADIO_ZOOM_17_DP = 9.0f
+private const val RADIO_ZOOM_11_DP = 1.6f
+private const val RADIO_ZOOM_13_DP = 3.0f
+private const val RADIO_ZOOM_15_DP = 5.0f
+private const val RADIO_ZOOM_17_DP = 7.0f
 
-private const val BORDE_ZOOM_11_DP = 0.6f
-private const val BORDE_ZOOM_13_DP = 1.0f
-private const val BORDE_ZOOM_15_DP = 1.5f
-private const val BORDE_ZOOM_17_DP = 2.0f
+private const val BORDE_ZOOM_11_DP = 0.5f
+private const val BORDE_ZOOM_13_DP = 0.8f
+private const val BORDE_ZOOM_15_DP = 1.2f
+private const val BORDE_ZOOM_17_DP = 1.6f
 
 private const val COLOR_BORDE_MARCADOR = "#FFFFFF"
 
