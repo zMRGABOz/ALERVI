@@ -177,6 +177,10 @@ def test_ranking(client: TestClient, auth_headers: dict):
     assert res_range_bad.status_code == 400
     assert "mayor" in res_range_bad.json()["detail"]
 
+    # Validación: año fuera del rango 2020-2025 retorna 422
+    res_out_rank = client.get("/api/v1/ranking?anio=2019", headers=auth_headers)
+    assert res_out_rank.status_code == 422
+
 
 def test_detalle_punto_tecnico(client: TestClient, auth_headers: dict):
     """Verifica detalle tecnico de un punto critico (GET /api/v1/puntos/{id_punto}) y su filtro temporal."""
@@ -224,6 +228,10 @@ def test_detalle_punto_tecnico(client: TestClient, auth_headers: dict):
         headers=auth_headers,
     )
     assert res_inv.status_code == 400
+
+    # Año fuera de 2020-2025 -> 422
+    res_out = client.get("/api/v1/puntos/101?anio=2026", headers=auth_headers)
+    assert res_out.status_code == 422
 
 
 def test_factores_y_ponderaciones(client: TestClient, admin_auth_headers: dict):

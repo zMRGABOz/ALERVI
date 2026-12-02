@@ -293,13 +293,22 @@ async def get_puntos_criticos_publicos(
 def get_ranking(
     comuna: Optional[str] = Query("Concepción", description="Comuna de análisis"),
     anio: Optional[int] = Query(
-        None, description="Filtrar cálculo para un año específico (2020-2025)"
+        None,
+        ge=2020,
+        le=2025,
+        description="Filtrar cálculo para un año específico (2020-2025)",
     ),
     periodo_inicio: Optional[int] = Query(
-        None, description="Año de inicio del rango temporal analizado"
+        None,
+        ge=2020,
+        le=2025,
+        description="Año de inicio del rango temporal analizado",
     ),
     periodo_fin: Optional[int] = Query(
-        None, description="Año de término del rango temporal analizado"
+        None,
+        ge=2020,
+        le=2025,
+        description="Año de término del rango temporal analizado",
     ),
     limit: int = Query(10, ge=1, le=500, description="Cantidad de puntos a retornar"),
     offset: int = Query(0, ge=0, description="Desplazamiento para paginación"),
@@ -352,13 +361,22 @@ async def get_detalle_punto_tecnico(
         ..., description="Identificador único del punto crítico", examples=[101]
     ),
     anio: Optional[int] = Query(
-        None, description="Filtrar cálculo para un año específico (2020-2025)"
+        None,
+        ge=2020,
+        le=2025,
+        description="Filtrar cálculo para un año específico (2020-2025)",
     ),
     periodo_inicio: Optional[int] = Query(
-        None, description="Año de inicio del rango temporal analizado"
+        None,
+        ge=2020,
+        le=2025,
+        description="Año de inicio del rango temporal analizado",
     ),
     periodo_fin: Optional[int] = Query(
-        None, description="Año de término del rango temporal analizado"
+        None,
+        ge=2020,
+        le=2025,
+        description="Año de término del rango temporal analizado",
     ),
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user),

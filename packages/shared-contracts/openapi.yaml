@@ -553,20 +553,26 @@ paths:
             default: "Concepción"
         - name: anio
           in: query
-          description: Filtrar cálculo para un año específico.
+          description: Filtrar cálculo para un año específico (2020-2025).
           schema:
             type: integer
+            minimum: 2020
+            maximum: 2025
         - name: periodo_inicio
           in: query
           description: Año de inicio del rango temporal analizado.
           schema:
             type: integer
+            minimum: 2020
+            maximum: 2025
             default: 2020
         - name: periodo_fin
           in: query
           description: Año de término del rango temporal analizado.
           schema:
             type: integer
+            minimum: 2020
+            maximum: 2025
             default: 2025
         - name: limit
           in: query
@@ -587,6 +593,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RankingResponse'
+        '400':
+          description: Parámetros temporales inválidos o contradictorios.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autenticado.
           content:
@@ -599,6 +611,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Parámetros de consulta fuera de rango (ej. año fuera de 2020-2025).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
 
   # ==========================================================================
   # PUNTOS CRÍTICOS - DETALLE DSS INTERNO (RF-3, RB-5)
@@ -677,6 +695,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Parámetros de consulta fuera de rango (ej. año fuera de 2020-2025).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
 
   # ==========================================================================
   # FACTORES Y PONDERACIONES (RF-4, RB-5, RB-8, RNF-S-4)
