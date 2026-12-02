@@ -553,20 +553,26 @@ paths:
             default: "Concepción"
         - name: anio
           in: query
-          description: Filtrar cálculo para un año específico.
+          description: Filtrar cálculo para un año específico (2020-2025).
           schema:
             type: integer
+            minimum: 2020
+            maximum: 2025
         - name: periodo_inicio
           in: query
           description: Año de inicio del rango temporal analizado.
           schema:
             type: integer
+            minimum: 2020
+            maximum: 2025
             default: 2020
         - name: periodo_fin
           in: query
           description: Año de término del rango temporal analizado.
           schema:
             type: integer
+            minimum: 2020
+            maximum: 2025
             default: 2025
         - name: limit
           in: query
@@ -587,6 +593,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RankingResponse'
+        '400':
+          description: Parámetros temporales inválidos o contradictorios.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: No autenticado.
           content:
@@ -599,6 +611,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Parámetros de consulta fuera de rango (ej. año fuera de 2020-2025).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
 
   # ==========================================================================
   # PUNTOS CRÍTICOS - DETALLE DSS INTERNO (RF-3, RB-5)
@@ -622,6 +640,30 @@ paths:
           schema:
             type: integer
             example: 101
+        - name: anio
+          in: query
+          description: Filtrar cálculo y serie histórica para un año específico (2020-2025).
+          required: false
+          schema:
+            type: integer
+            minimum: 2020
+            maximum: 2025
+        - name: periodo_inicio
+          in: query
+          description: Año de inicio del rango temporal analizado.
+          required: false
+          schema:
+            type: integer
+            minimum: 2020
+            maximum: 2025
+        - name: periodo_fin
+          in: query
+          description: Año de término del rango temporal analizado.
+          required: false
+          schema:
+            type: integer
+            minimum: 2020
+            maximum: 2025
       responses:
         '200':
           description: Detalle técnico obtenido exitosamente.
@@ -629,6 +671,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PuntoCriticoTecnicoDetail'
+        '400':
+          description: Parámetros temporales inválidos o contradictorios.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Punto crítico no encontrado.
           content:
@@ -647,6 +695,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Parámetros de consulta fuera de rango (ej. año fuera de 2020-2025).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
 
   # ==========================================================================
   # FACTORES Y PONDERACIONES (RF-4, RB-5, RB-8, RNF-S-4)
@@ -1149,7 +1203,7 @@ paths:
           - Trayectoria en dirección de acercamiento (producto escalar vector velocidad y vector relativo > 0).
           - Tiempo estimado de arribo TTC <= 12 s.
         - **RB-14 (Repetición y concurrencia)**:
-          - Máximo 1 aviso por punto crítico durante una misma sesión de conducción (`session_id`).
+          - Máximo 1 aviso por punto crítico durante una misma sesión de conducción (`session_id`), filtrando los IDs enviados en `puntos_ya_advertidos_sesion`.
           - Si varios puntos cumplen simultáneamente las condiciones, se selecciona el de menor TTC (desempate: menor `id_punto`).
       operationId: evaluateProximityAlert
       security: []
@@ -2458,6 +2512,13 @@ components:
           format: date-time
           description: "Marca de tiempo de la captura GPS (ISO 8601). RB-13 descarta datos de más de 5 s."
           example: "2026-11-03T02:30:00Z"
+        puntos_ya_advertidos_sesion:
+          type: array
+          items:
+            type: integer
+          default: []
+          description: "IDs de puntos críticos ya advertidos durante la sesión activa de alertas para evitar repeticiones (RB-14, TC-29)."
+          example: [101, 105]
 
     AlertCheckResponse:
       type: object

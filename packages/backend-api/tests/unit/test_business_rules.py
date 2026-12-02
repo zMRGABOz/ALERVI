@@ -273,10 +273,6 @@ def test_tc23_alerta_suprimida_vehiculo_detenido_o_divergente(
 
 
 @pytest.mark.integration
-@pytest.mark.xfail(
-    strict=False,
-    reason="TC-29 / RB-14: POST /api/v1/alerts aún no filtra puntos_ya_advertidos_sesion; pendiente en backend",
-)
 def test_tc29_no_repite_alerta_punto_ya_advertido(
     client: TestClient, sample_telemetry_payload: dict
 ):
@@ -288,5 +284,34 @@ def test_tc29_no_repite_alerta_punto_ya_advertido(
     response = client.post("/api/v1/alerts", json=payload)
     assert response.status_code == 200
     data = response.json()
-    if data["alerta_activa"] and data.get("alerta"):
-        assert data["alerta"]["id_punto"] != 101
+    assert data["alerta_activa"] is False
+    assert data["telemetria_status"] == "SUPRIMIDO_PUNTO_YA_ADVERTIDO"
+    assert data["alerta"] is None
+
+
+@pytest.mark.integration
+def test_rb13_alerta_suprimida_por_baja_precision_gps(
+    client: TestClient, sample_telemetry_payload: dict
+):
+    """RB-13: Precisión GPS > 30 m suprime la alerta con BAJA_PRECISION_GPS."""
+    payload = {**sample_telemetry_payload, "accuracy_m": 30.1}
+    response = client.post("/api/v1/alerts", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["alerta_activa"] is False
+    assert data["telemetria_status"] == "BAJA_PRECISION_GPS"
+    assert data["alerta"] is None
+
+
+@pytest.mark.integration
+def test_rb13_alerta_suprimida_por_telemetria_obsoleta(
+    client: TestClient, sample_telemetry_payload: dict
+):
+    """RB-13: Timestamp con antigüedad > 5 s suprime la alerta con TELEMETRIA_OBSOLETA."""
+    payload = {**sample_telemetry_payload, "timestamp": "2020-01-01T00:00:00Z"}
+    response = client.post("/api/v1/alerts", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["alerta_activa"] is False
+    assert data["telemetria_status"] == "TELEMETRIA_OBSOLETA"
+    assert data["alerta"] is None

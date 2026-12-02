@@ -3,6 +3,7 @@
 import io
 import os
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -159,5 +160,5 @@ def sample_telemetry_payload() -> dict:
         "speed_mps": 13.88,
         "heading_degrees": 0.0,
         "accuracy_m": 8.5,
-        "timestamp": "2026-11-03T02:30:00Z",
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }

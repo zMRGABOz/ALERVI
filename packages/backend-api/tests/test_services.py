@@ -5,7 +5,7 @@ Verifica scoring, consultas PostGIS, CRUD y errores de persistencia.
 """
 
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -497,13 +497,14 @@ def test_evaluar_alerta_proximidad_cache_en_memoria(db_session):
         if "punto_critico" in statement:
             queries_punto.append(statement)
 
+    now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     req = AlertCheckRequest(
         session_id="test-cache-alerts",
         latitude=-36.8281,
         longitude=-73.0543,
         speed_mps=13.88,
         heading_degrees=0.0,
-        timestamp="2026-11-03T02:30:00Z",
+        timestamp=now_iso,
     )
 
     conn = db_session.connection()
@@ -525,15 +526,16 @@ def test_evaluar_alerta_proximidad_cache_en_memoria(db_session):
 def test_evaluar_alerta_proximidad_cinematica():
     """Verifica evaluacion cinematica con rumbo, velocidad y TTC."""
     mock_db = MagicMock()
+    now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
-    # 1. Velocidad suprimida (< 5 km/h -> < 1.39 m/s)
+    # 1. Velocidad suprimida (< 1.38 m/s)
     req_lenta = AlertCheckRequest(
         session_id="test-session-1",
         latitude=-36.8271,
         longitude=-73.0543,
         speed_mps=1.0,
         heading_degrees=90.0,
-        timestamp="2026-11-03T02:30:00Z",
+        timestamp=now_iso,
     )
     res_lenta = spatial_service.evaluar_alerta_proximidad(mock_db, req_lenta)
     assert res_lenta.alerta_activa is False
@@ -559,7 +561,7 @@ def test_evaluar_alerta_proximidad_cinematica():
         longitude=-73.0543,
         speed_mps=13.88,
         heading_degrees=0.0,
-        timestamp="2026-11-03T02:30:00Z",
+        timestamp=now_iso,
     )
     res_activa = spatial_service.evaluar_alerta_proximidad(mock_db, req_alerta)
     assert res_activa.alerta_activa is True
@@ -584,7 +586,7 @@ def test_evaluar_alerta_proximidad_cinematica():
         longitude=-73.0543,
         speed_mps=13.88,
         heading_degrees=180.0,
-        timestamp="2026-11-03T02:30:00Z",
+        timestamp=now_iso,
     )
     res_div = spatial_service.evaluar_alerta_proximidad(mock_db, req_div)
     assert res_div.alerta_activa is False
@@ -608,7 +610,7 @@ def test_evaluar_alerta_proximidad_cinematica():
         longitude=-73.0543,
         speed_mps=5.0,  # 5 m/s -> TTC = 180 / 5 = 36s > 12s
         heading_degrees=0.0,
-        timestamp="2026-11-03T02:30:00Z",
+        timestamp=now_iso,
     )
     res_ttc = spatial_service.evaluar_alerta_proximidad(mock_db, req_ttc)
     assert res_ttc.alerta_activa is False
@@ -618,6 +620,115 @@ def test_evaluar_alerta_proximidad_cinematica():
     with pytest.raises(HTTPException) as error:
         spatial_service.evaluar_alerta_proximidad(None, req_alerta)
     assert error.value.status_code == 503
+
+
+def test_evaluar_alerta_proximidad_rb13_rb14_completo():
+    """Verifica RB-13 (timestamp <= 5s, accuracy <= 30m, speed >= 1.38) y RB-14 (sesión y desempate)."""
+    mock_db = MagicMock()
+    ref_now = datetime(2026, 11, 30, 12, 0, 10, tzinfo=timezone.utc)
+
+    def _make_row(pid: int, dist_m: float, lat: float = -36.8200):
+        row = MagicMock()
+        row.id_punto = pid
+        row.lat = lat
+        row.lon = -73.0543
+        row.distancia_m = dist_m
+        row.fallecidos = 1
+        row.total_siniestros = 20
+        return row
+
+    p_101 = _make_row(101, 10.0)
+    mock_db.query.return_value.outerjoin.return_value.filter.return_value.group_by.return_value.order_by.return_value.all.return_value = [
+        p_101
+    ]
+
+    # RB-13: timestamp inválido -> TELEMETRIA_OBSOLETA
+    req_bad_ts = AlertCheckRequest(
+        session_id="s-rb13",
+        latitude=-36.8210,
+        longitude=-73.0543,
+        speed_mps=10.0,
+        heading_degrees=0.0,
+        accuracy_m=10.0,
+        timestamp="no-es-fecha",
+    )
+    res = spatial_service.evaluar_alerta_proximidad(mock_db, req_bad_ts, ahora=ref_now)
+    assert res.alerta_activa is False
+    assert res.telemetria_status == "TELEMETRIA_OBSOLETA"
+
+    # RB-13: antigüedad > 5s (5.1s) -> TELEMETRIA_OBSOLETA
+    ts_obsoleto = (ref_now - timedelta(seconds=5.1)).isoformat().replace("+00:00", "Z")
+    req_obsoleto = req_bad_ts.model_copy(update={"timestamp": ts_obsoleto})
+    res = spatial_service.evaluar_alerta_proximidad(
+        mock_db, req_obsoleto, ahora=ref_now
+    )
+    assert res.alerta_activa is False
+    assert res.telemetria_status == "TELEMETRIA_OBSOLETA"
+
+    # RB-13: antigüedad == 5.0s y accuracy == 30.0m y speed == 1.38 m/s -> válida
+    ts_limite = (ref_now - timedelta(seconds=5.0)).isoformat().replace("+00:00", "Z")
+    req_limite = req_bad_ts.model_copy(
+        update={"timestamp": ts_limite, "accuracy_m": 30.0, "speed_mps": 1.38}
+    )
+    res = spatial_service.evaluar_alerta_proximidad(mock_db, req_limite, ahora=ref_now)
+    assert res.alerta_activa is True
+    assert res.alerta.id_punto == 101
+
+    # RB-13: accuracy > 30m (30.1m) -> BAJA_PRECISION_GPS
+    req_baja_prec = req_limite.model_copy(update={"accuracy_m": 30.1})
+    res = spatial_service.evaluar_alerta_proximidad(
+        mock_db, req_baja_prec, ahora=ref_now
+    )
+    assert res.alerta_activa is False
+    assert res.telemetria_status == "BAJA_PRECISION_GPS"
+
+    # RB-13: speed < 1.38 m/s (1.37) -> SUPRIMIDO_VELOCIDAD_BAJA
+    req_baja_vel = req_limite.model_copy(update={"speed_mps": 1.37})
+    res = spatial_service.evaluar_alerta_proximidad(
+        mock_db, req_baja_vel, ahora=ref_now
+    )
+    assert res.alerta_activa is False
+    assert res.telemetria_status == "SUPRIMIDO_VELOCIDAD_BAJA"
+
+    # RB-14: único punto ya advertido -> SUPRIMIDO_PUNTO_YA_ADVERTIDO
+    req_ya_adv = req_limite.model_copy(update={"puntos_ya_advertidos_sesion": [101]})
+    res = spatial_service.evaluar_alerta_proximidad(mock_db, req_ya_adv, ahora=ref_now)
+    assert res.alerta_activa is False
+    assert res.telemetria_status == "SUPRIMIDO_PUNTO_YA_ADVERTIDO"
+
+    # RB-14: múltiples puntos convergentes -> menor TTC; ante empate, menor id_punto; omite ya advertidos
+    p_200 = _make_row(200, 50.0)
+    p_150 = _make_row(150, 50.0)
+    p_120 = _make_row(120, 80.0)
+    mock_db.query.return_value.outerjoin.return_value.filter.return_value.group_by.return_value.order_by.return_value.all.return_value = [
+        p_200,
+        p_150,
+        p_120,
+    ]
+    req_multi = req_limite.model_copy(
+        update={"speed_mps": 10.0, "puntos_ya_advertidos_sesion": []}
+    )
+    res_tie = spatial_service.evaluar_alerta_proximidad(
+        mock_db, req_multi, ahora=ref_now
+    )
+    assert res_tie.alerta_activa is True
+    assert res_tie.alerta.id_punto == 150
+
+    # Si 150 ya fue advertido, elige 200 (siguiente menor TTC)
+    req_skip = req_multi.model_copy(update={"puntos_ya_advertidos_sesion": [150]})
+    res_skip = spatial_service.evaluar_alerta_proximidad(
+        mock_db, req_skip, ahora=ref_now
+    )
+    assert res_skip.alerta_activa is True
+    assert res_skip.alerta.id_punto == 200
+
+    # Si 150 y 200 ya fueron advertidos, elige 120
+    req_skip2 = req_multi.model_copy(update={"puntos_ya_advertidos_sesion": [150, 200]})
+    res_skip2 = spatial_service.evaluar_alerta_proximidad(
+        mock_db, req_skip2, ahora=ref_now
+    )
+    assert res_skip2.alerta_activa is True
+    assert res_skip2.alerta.id_punto == 120
 
 
 # ==============================================================================

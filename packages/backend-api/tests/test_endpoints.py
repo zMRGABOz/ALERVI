@@ -177,15 +177,61 @@ def test_ranking(client: TestClient, auth_headers: dict):
     assert res_range_bad.status_code == 400
     assert "mayor" in res_range_bad.json()["detail"]
 
+    # Validación: año fuera del rango 2020-2025 retorna 422
+    res_out_rank = client.get("/api/v1/ranking?anio=2019", headers=auth_headers)
+    assert res_out_rank.status_code == 422
+
 
 def test_detalle_punto_tecnico(client: TestClient, auth_headers: dict):
-    """Verifica detalle tecnico de un punto critico (GET /api/v1/puntos/{id_punto})."""
+    """Verifica detalle tecnico de un punto critico (GET /api/v1/puntos/{id_punto}) y su filtro temporal."""
     response = client.get("/api/v1/puntos/101", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
     assert data["id_punto"] == 101
     assert "historico_anual" in data
     assert "desglose_scoring" in data
+    assert len(data["historico_anual"]) == 2
+
+    # Filtro por año específico
+    res_anio = client.get("/api/v1/puntos/101?anio=2024", headers=auth_headers)
+    assert res_anio.status_code == 200
+    data_2024 = res_anio.json()
+    assert [h["anio"] for h in data_2024["historico_anual"]] == [2024]
+    assert data_2024["estado_indice"] == "CALCULADO"
+
+    # Filtro por rango temporal
+    res_rango = client.get(
+        "/api/v1/puntos/101?periodo_inicio=2025&periodo_fin=2025",
+        headers=auth_headers,
+    )
+    assert res_rango.status_code == 200
+    data_2025 = res_rango.json()
+    assert [h["anio"] for h in data_2025["historico_anual"]] == [2025]
+    assert data_2025["indice_prioridad"] != data_2024["indice_prioridad"]
+
+    # Año sin registros -> SIN_INDICE_DISPONIBLE
+    res_vacio = client.get("/api/v1/puntos/101?anio=2020", headers=auth_headers)
+    assert res_vacio.status_code == 200
+    assert res_vacio.json()["estado_indice"] == "SIN_INDICE_DISPONIBLE"
+    assert res_vacio.json()["historico_anual"] == []
+
+    # Parámetros contradictorios -> 400
+    res_bad = client.get(
+        "/api/v1/puntos/101?anio=2024&periodo_inicio=2021&periodo_fin=2023",
+        headers=auth_headers,
+    )
+    assert res_bad.status_code == 400
+
+    # Rango invertido -> 400
+    res_inv = client.get(
+        "/api/v1/puntos/101?periodo_inicio=2025&periodo_fin=2020",
+        headers=auth_headers,
+    )
+    assert res_inv.status_code == 400
+
+    # Año fuera de 2020-2025 -> 422
+    res_out = client.get("/api/v1/puntos/101?anio=2026", headers=auth_headers)
+    assert res_out.status_code == 422
 
 
 def test_factores_y_ponderaciones(client: TestClient, admin_auth_headers: dict):
