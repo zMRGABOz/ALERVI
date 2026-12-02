@@ -27,6 +27,10 @@ def test_engine():
         raise pytest.UsageError(
             "Define TEST_DATABASE_URL con una base PostgreSQL/PostGIS de pruebas."
         )
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif url.startswith("postgresql://") and not url.startswith("postgresql+"):
+        url = url.replace("postgresql://", "postgresql+psycopg2://", 1)
     schema = f"pytest_{uuid.uuid4().hex}"
     engine = create_engine(
         url, connect_args={"options": f"-csearch_path={schema},public"}
