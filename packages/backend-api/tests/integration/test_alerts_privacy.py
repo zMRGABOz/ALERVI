@@ -12,6 +12,8 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.observability import CORRELATION_HEADER, metrics_registry
+
 
 @pytest.mark.integration
 @pytest.mark.privacy
@@ -37,16 +39,24 @@ def test_rnf_s_8_alerts_telemetry_not_persisted_in_db_and_logs(
         response = client.post("/api/v1/alerts", json=sample_telemetry_payload)
 
     assert response.status_code == 200
+    assert response.headers.get(CORRELATION_HEADER)
     data = response.json()
     assert "telemetria_status" in data
 
-    # 3. Verificar que los logs de la aplicación no contengan las coordenadas recibidas
+    # 3. Verificar que los logs y métricas no contengan las coordenadas recibidas
     log_records_text = " ".join(record.getMessage() for record in caplog.records)
     assert lat_str not in log_records_text, (
         f"RNF-S-8 Violado: Latitud {lat_str} detectada en los logs del servidor."
     )
     assert lon_str not in log_records_text, (
         f"RNF-S-8 Violado: Longitud {lon_str} detectada en los logs del servidor."
+    )
+    metrics_dump = str(metrics_registry.snapshot())
+    assert lat_str not in metrics_dump, (
+        f"RNF-S-8 Violado: Latitud {lat_str} detectada en las métricas del servidor."
+    )
+    assert lon_str not in metrics_dump, (
+        f"RNF-S-8 Violado: Longitud {lon_str} detectada en las métricas del servidor."
     )
 
     # 4. Verificar que la bitácora de auditoría tampoco haya registrado las coordenadas GPS

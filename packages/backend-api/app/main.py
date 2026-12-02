@@ -36,6 +36,11 @@ except ImportError:
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.observability import (
+    CORRELATION_HEADER,
+    ObservabilityMiddleware,
+    metrics_registry,
+)
 from app.core.security import get_current_user, require_admin, require_inspector
 from app.schemas.api_models import (
     AlertCheckRequest,
@@ -53,6 +58,7 @@ from app.schemas.api_models import (
     GeoJsonFeatureCollection,
     LoginRequest,
     LoginResponse,
+    ObservabilityMetricsResponse,
     PonderacionesScoringDto,
     PonderacionesUpdateRequest,
     PuntoCriticoTecnicoDetail,
@@ -85,7 +91,9 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[CORRELATION_HEADER],
 )
+app.add_middleware(ObservabilityMiddleware)
 
 
 # ==============================================================================
@@ -99,6 +107,28 @@ async def health_check():
         "service": "alervi-api",
         "version": "1.0.0",
     }
+
+
+@app.get(
+    "/api/v1/metrics",
+    response_model=ObservabilityMetricsResponse,
+    status_code=status.HTTP_200_OK,
+    tags=["Operaciones y Salud"],
+    summary="Consultar métricas operacionales de latencia, tráfico y errores",
+)
+@app.get(
+    "/metrics",
+    response_model=ObservabilityMetricsResponse,
+    status_code=status.HTTP_200_OK,
+    tags=["Operaciones y Salud"],
+    summary="Consultar métricas operacionales (alias)",
+    include_in_schema=False,
+)
+async def get_observability_metrics(
+    current_user: dict = Depends(require_admin),
+):
+    """Métricas de cantidad, duración (p50/p95/p99) y errores del backend sin datos sensibles (RNF-M-3, RNF-S-8)."""
+    return metrics_registry.snapshot()
 
 
 @app.get("/", tags=["Operaciones y Salud"])

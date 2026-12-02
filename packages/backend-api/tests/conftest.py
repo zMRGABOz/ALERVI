@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.observability import reset_metrics
 from app.core.security import get_password_hash, invalidate_user_cache
 from app.main import app
 from app.services import crud_service, spatial_service
@@ -97,10 +98,12 @@ def isolated_backend(db_session, monkeypatch, tmp_path):
     crud_service.reset_login_attempts()
     spatial_service.limpiar_cache_entorno()
     invalidate_user_cache()
+    reset_metrics()
     yield
     crud_service.reset_login_attempts()
     spatial_service.limpiar_cache_entorno()
     invalidate_user_cache()
+    reset_metrics()
 
 
 @pytest.fixture
