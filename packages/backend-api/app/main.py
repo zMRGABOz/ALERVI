@@ -184,7 +184,7 @@ async def create_usuario(
     current_user: dict = Depends(require_admin),
 ):
     """Registra una nueva cuenta de funcionario con rol Inspector o Administrador (RF-9)."""
-    return crud_service.crear_usuario(db, payload)
+    return crud_service.crear_usuario(db, payload, current_user=current_user)
 
 
 @app.get(
@@ -222,7 +222,7 @@ async def update_usuario(
     current_user: dict = Depends(require_admin),
 ):
     """Actualiza rol, clave o estado activo de un funcionario (RF-9)."""
-    u = crud_service.actualizar_usuario(db, id_usuario, payload)
+    u = crud_service.actualizar_usuario(db, id_usuario, payload, current_user=current_user)
     if not u:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
@@ -456,7 +456,7 @@ async def create_factor_riesgo(
     current_user: dict = Depends(require_admin),
 ):
     """Registra un nuevo factor de riesgo en el catálogo municipal (RF-4)."""
-    return crud_service.crear_factor_riesgo(db, payload)
+    return crud_service.crear_factor_riesgo(db, payload, current_user=current_user)
 
 
 @app.patch(
@@ -481,7 +481,7 @@ async def update_factor_riesgo(
     current_user: dict = Depends(require_admin),
 ):
     """Actualiza descripción o estado activo de un factor (RF-4)."""
-    f = crud_service.actualizar_factor_riesgo(db, id_factor, payload)
+    f = crud_service.actualizar_factor_riesgo(db, id_factor, payload, current_user=current_user)
     if not f:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -533,7 +533,7 @@ async def update_ponderaciones(
     current_user: dict = Depends(require_admin),
 ):
     """Calibra y versiona las ponderaciones del índice de priorización (RF-4, RB-8)."""
-    return crud_service.calibrar_ponderaciones(payload)
+    return crud_service.calibrar_ponderaciones(payload, db=db, current_user=current_user)
 
 
 # ==============================================================================

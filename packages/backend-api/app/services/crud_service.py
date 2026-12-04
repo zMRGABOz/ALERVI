@@ -264,7 +264,11 @@ def listar_usuarios(
 
 
 @persistent
-def crear_usuario(db: Session, payload: UsuarioCreateRequest) -> UsuarioResponse:
+def crear_usuario(
+    db: Session,
+    payload: UsuarioCreateRequest,
+    current_user: Optional[dict] = None,
+) -> UsuarioResponse:
     if not payload.clave:
         raise HTTPException(422, "Se requiere una contraseña para la nueva cuenta.")
     user = Usuario(
@@ -274,6 +278,14 @@ def crear_usuario(db: Session, payload: UsuarioCreateRequest) -> UsuarioResponse
         activo=True,
     )
     db.add(user)
+    db.flush()
+    _add_event(
+        db,
+        "usuario_crear",
+        (current_user or {}).get("id_usuario"),
+        "usuario",
+        user.id_usuario,
+    )
     db.commit()
     db.refresh(user)
     invalidate_user_cache(user.id_usuario)
@@ -288,7 +300,10 @@ def obtener_usuario_por_id(db: Session, id_usuario: int) -> Optional[UsuarioResp
 
 @persistent
 def actualizar_usuario(
-    db: Session, id_usuario: int, payload: UsuarioUpdateRequest
+    db: Session,
+    id_usuario: int,
+    payload: UsuarioUpdateRequest,
+    current_user: Optional[dict] = None,
 ) -> Optional[UsuarioResponse]:
     user = db.query(Usuario).filter(Usuario.id_usuario == id_usuario).first()
     if not user:
@@ -297,6 +312,15 @@ def actualizar_usuario(
         user.rol = payload.rol
     if payload.activo is not None:
         user.activo = payload.activo
+    if payload.clave_nueva:
+        user.hash_clave = get_password_hash(payload.clave_nueva)
+    _add_event(
+        db,
+        "usuario_editar",
+        (current_user or {}).get("id_usuario"),
+        "usuario",
+        user.id_usuario,
+    )
     db.commit()
     invalidate_user_cache(id_usuario)
     db.refresh(user)
@@ -324,12 +348,22 @@ def listar_factores_riesgo(
 
 @persistent
 def crear_factor_riesgo(
-    db: Session, payload: FactorRiesgoCreateRequest
+    db: Session,
+    payload: FactorRiesgoCreateRequest,
+    current_user: Optional[dict] = None,
 ) -> FactorRiesgoDto:
     factor = FactorRiesgo(
         nombre=payload.nombre.strip(), descripcion=payload.descripcion, activo=True
     )
     db.add(factor)
+    db.flush()
+    _add_event(
+        db,
+        "factor_crear",
+        (current_user or {}).get("id_usuario"),
+        "factor_riesgo",
+        factor.id_factor,
+    )
     db.commit()
     db.refresh(factor)
     return _factor_response(factor)
@@ -337,7 +371,10 @@ def crear_factor_riesgo(
 
 @persistent
 def actualizar_factor_riesgo(
-    db: Session, id_factor: int, payload: FactorRiesgoUpdateRequest
+    db: Session,
+    id_factor: int,
+    payload: FactorRiesgoUpdateRequest,
+    current_user: Optional[dict] = None,
 ) -> Optional[FactorRiesgoDto]:
     factor = db.query(FactorRiesgo).filter(FactorRiesgo.id_factor == id_factor).first()
     if not factor:
@@ -348,6 +385,13 @@ def actualizar_factor_riesgo(
         factor.descripcion = payload.descripcion
     if payload.activo is not None:
         factor.activo = payload.activo
+    _add_event(
+        db,
+        "factor_editar",
+        (current_user or {}).get("id_usuario"),
+        "factor_riesgo",
+        factor.id_factor,
+    )
     db.commit()
     db.refresh(factor)
     return _factor_response(factor)
@@ -363,6 +407,9 @@ def obtener_ponderaciones() -> PonderacionesScoringDto:
 
 def calibrar_ponderaciones(
     payload: PonderacionesUpdateRequest,
+    *,
+    db: Optional[Session] = None,
+    current_user: Optional[dict] = None,
 ) -> PonderacionesScoringDto:
     suma = (
         payload.w_severidad
@@ -374,13 +421,32 @@ def calibrar_ponderaciones(
         raise HTTPException(
             422, "La suma de ponderaciones debe ser exactamente 1.0 (RB-5)."
         )
+
+    correo_calibrador = (
+        (current_user or {}).get("correo")
+        or _PONDERACIONES_VIGENTES["modificado_por"]
+    )
+    fecha_calibracion = datetime.now(timezone.utc).isoformat()
+
+    # La API pasa db; las llamadas directas de test pueden omitirlo.
+    if db is not None:
+        _add_event(
+            db,
+            "ponderaciones_calibrar",
+            (current_user or {}).get("id_usuario"),
+            None,
+            None,
+        )
+        db.commit()
+
     _PONDERACIONES_VIGENTES.update(
         w_severidad=payload.w_severidad,
         w_frecuencia=payload.w_frecuencia,
         w_tendencia=payload.w_tendencia,
         w_contexto=payload.w_contexto,
         version="v1.1-calibrada-2026",
-        fecha_calibracion=datetime.now(timezone.utc).isoformat(),
+        fecha_calibracion=fecha_calibracion,
+        modificado_por=correo_calibrador,
         descripcion_cambio=payload.descripcion_cambio or "Calibración actualizada.",
     )
     return obtener_ponderaciones()
