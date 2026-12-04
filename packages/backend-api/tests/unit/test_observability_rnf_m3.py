@@ -303,3 +303,83 @@ def test_correlacion_entre_api_y_persistencia_y_privacidad_gps(
         app.dependency_overrides.clear()
         app.dependency_overrides.update(prev_overrides)
         reset_metrics()
+
+
+@pytest.mark.unit
+def test_cors_en_error_500_y_json_puro_sin_prefijo_uvicorn(capsys):
+    """Verifica cabeceras CORS en 500 no manejado y JSON puro sin prefijo del root logger."""
+    from fastapi.middleware.cors import CORSMiddleware
+
+    from app.core.observability import emit_structured_log
+    from app.core.observability import logger as obs_logger
+
+    # 1. CORSMiddleware debe quedar como capa más externa en app.main.app
+    assert app.user_middleware[0].cls is CORSMiddleware
+    assert app.user_middleware[1].cls is ObservabilityMiddleware
+
+    prev_overrides = dict(app.dependency_overrides)
+    app.dependency_overrides[get_db] = lambda: MagicMock()
+    try:
+        local_client = TestClient(app, raise_server_exceptions=False)
+        with patch(
+            "app.services.spatial_service.obtener_capa_riesgo_publico",
+            side_effect=RuntimeError("Falla inesperada 500"),
+        ):
+            res_500 = local_client.get(
+                "/api/v1/publico/riesgo",
+                headers={
+                    "Origin": "http://localhost:3000",
+                    CORRELATION_HEADER: "corr-cors-500",
+                },
+            )
+        assert res_500.status_code == 500
+        assert (
+            res_500.headers.get("access-control-allow-origin")
+            == "http://localhost:3000"
+        )
+        assert CORRELATION_HEADER in res_500.headers.get(
+            "access-control-expose-headers", ""
+        )
+        assert res_500.headers.get(CORRELATION_HEADER) == "corr-cors-500"
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(prev_overrides)
+        reset_metrics()
+
+    # 2. Fuera de pytest (Uvicorn/Docker), propagate=False evita prefijos del root logger
+    import io
+    import sys
+
+    root_logger = logging.getLogger()
+    root_buf = io.StringIO()
+    root_handler = logging.StreamHandler(root_buf)
+    root_handler.setFormatter(logging.Formatter("INFO:root:%(message)s"))
+    root_logger.addHandler(root_handler)
+    prev_handlers = list(obs_logger.handlers)
+    obs_logger.handlers.clear()
+
+    try:
+        saved_pytest = sys.modules.pop("pytest", None)
+        try:
+            configure_observability_logging()
+            assert obs_logger.propagate is False
+            capsys.readouterr()
+            emit_structured_log(
+                operation="GET /health",
+                resultado="SUCCESS",
+                component="alervi-backend-api",
+                correlation_id="corr-uvicorn-json",
+            )
+            captured = capsys.readouterr()
+        finally:
+            if saved_pytest is not None:
+                sys.modules["pytest"] = saved_pytest
+        assert root_buf.getvalue() == ""
+        line = captured.out.strip()
+        assert line.startswith("{")
+        parsed = json.loads(line)
+        assert parsed["correlation_id"] == "corr-uvicorn-json"
+    finally:
+        root_logger.removeHandler(root_handler)
+        obs_logger.handlers[:] = prev_handlers
+        configure_observability_logging()

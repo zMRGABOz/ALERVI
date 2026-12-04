@@ -54,11 +54,12 @@ logger = logging.getLogger("alervi.observability")
 
 
 def configure_observability_logging() -> None:
-    """Garantiza nivel INFO y salida estándar sin romper captura con pytest caplog."""
+    """Garantiza JSON puro en stdout bajo Uvicorn/Docker sin romper pytest caplog."""
     logger.setLevel(logging.INFO)
-    logger.propagate = True
+    in_pytest = "pytest" in sys.modules
+    logger.propagate = in_pytest
     has_stream = any(getattr(h, "_alervi_obs_handler", False) for h in logger.handlers)
-    if not has_stream and not logging.getLogger().handlers:
+    if not has_stream and (not in_pytest or not logging.getLogger().handlers):
         handler = logging.StreamHandler(sys.stdout)
         handler.setLevel(logging.INFO)
         handler.setFormatter(logging.Formatter("%(message)s"))

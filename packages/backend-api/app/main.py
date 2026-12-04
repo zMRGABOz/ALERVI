@@ -85,6 +85,9 @@ cors_origins = [origin.strip() for origin in settings.cors_origins]
 if "http://localhost:3000" not in cors_origins:
     cors_origins.append("http://localhost:3000")
 
+# Registrar ObservabilityMiddleware antes de CORSMiddleware para que CORS quede
+# como capa más externa y añada cabeceras CORS incluso ante errores 500.
+app.add_middleware(ObservabilityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
@@ -93,7 +96,6 @@ app.add_middleware(
     allow_headers=["*"],
     expose_headers=[CORRELATION_HEADER],
 )
-app.add_middleware(ObservabilityMiddleware)
 
 
 # ==============================================================================
