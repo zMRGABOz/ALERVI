@@ -41,9 +41,9 @@ jobs:
         working-directory: e2e
         run: npm install
 
-      - name: Install Playwright Chromium
+      - name: Install Playwright browsers (Chromium, Firefox, WebKit)
         working-directory: e2e
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Run Playwright E2E tests
         working-directory: e2e
