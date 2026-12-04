@@ -133,7 +133,7 @@ class RemoteAlertasRepositoryTest {
                     ),
             )
             val repo = RemoteAlertasRepository(retrofit(cliente()).create(AlertasApi::class.java), cache, EvaluarProximidadUseCase())
-            val r = repo.evaluar(telemetria(), emptySet(), ahora) as EvaluacionAlerta.ConAlerta
+            val r = repo.evaluar(telemetria(), setOf(42, 99), ahora) as EvaluacionAlerta.ConAlerta
             assertEquals(101, r.alerta.idPunto)
             assertTrue(!r.calculadaEnCliente)
 
@@ -143,6 +143,7 @@ class RemoteAlertasRepositoryTest {
             val cuerpo = peticion.body.readUtf8()
             assertTrue(cuerpo.contains("\"latitude\""))
             assertTrue(cuerpo.contains("\"longitude\""))
+            assertTrue(cuerpo.contains("\"puntos_ya_advertidos_sesion\":[42,99]"))
             assertTrue("la URL no debe llevar coordenadas", !peticion.path!!.contains("36.") && !peticion.path!!.contains("73."))
         }
 
