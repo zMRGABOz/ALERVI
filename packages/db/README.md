@@ -10,6 +10,7 @@ relacional del SRS (sección 5.1.2).
 | `migrations/` | Archivos SQL numerados que crean las tablas, índices y permisos. Se aplican en orden |
 | `seeds/` | Datos de **desarrollo** en SQL (usuarios ficticios, factores de riesgo y fichas de prueba) |
 | `ingest/` | Descargador y cargadores (comuna, siniestros CONASET, colegios y paraderos OSM), sus archivos en `data/` y el script que corre en Docker |
+| `scripts/` | Script automatizado `backup_restore.sh` de respaldo y simulacro de recuperación (`RNF-D-2`, `RNF-D-3`) |
 
 ## Cómo ejecutar
 
