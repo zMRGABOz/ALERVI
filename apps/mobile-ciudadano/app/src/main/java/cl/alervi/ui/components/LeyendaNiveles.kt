@@ -23,7 +23,8 @@ import cl.alervi.ui.theme.colorDeNivel
 
 /**
  * Leyenda de los 4 niveles de riesgo (pantalla 03): color + etiqueta textual
- * de `NivelRiesgo.etiqueta` (E1 §4.4: nunca solo color).
+ * de `NivelRiesgo.etiqueta` (E1 §4.4: nunca solo color). Los tonos coinciden
+ * con la leyenda del Frontend Web (`risk-levels.ts`).
  *
  * FlowRow: con texto ampliado los ítems pasan a una segunda línea en vez de
  * recortarse (E1 §4.4).

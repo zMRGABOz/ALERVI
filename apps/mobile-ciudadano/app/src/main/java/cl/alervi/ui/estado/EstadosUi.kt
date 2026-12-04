@@ -2,7 +2,9 @@ package cl.alervi.ui.estado
 
 import cl.alervi.data.local.RegistroConsentimiento
 import cl.alervi.domain.model.DetallePuntoCritico
+import cl.alervi.domain.model.NivelRiesgo
 import cl.alervi.domain.model.PuntoCritico
+import cl.alervi.domain.model.UmbralAlertaSeveridad
 
 /**
  * Estados inmutables que consumen las pantallas.
@@ -16,8 +18,13 @@ import cl.alervi.domain.model.PuntoCritico
 sealed interface EstadoMapa {
     data object Cargando : EstadoMapa
 
-    /** Consulta exitosa con al menos un punto. */
-    data class Listo(val puntos: List<PuntoCritico>) : EstadoMapa
+    /** Consulta exitosa con al menos un punto en el catálogo comunal. */
+    data class Listo(
+        val puntos: List<PuntoCritico>,
+        val desdeCacheLocal: Boolean = false,
+        val filtroNivel: NivelRiesgo? = null,
+        val puntosTotales: List<PuntoCritico> = puntos,
+    ) : EstadoMapa
 
     /** Consulta exitosa sin resultados: no se afirma que la zona carezca de riesgo. */
     data object SinPuntos : EstadoMapa
@@ -64,6 +71,8 @@ data class EstadoConfiguracion(
     val alertasActivas: Boolean,
     /** Registro local de consentimiento (versión + fecha, §5.3) o null si no se otorgó. */
     val consentimiento: RegistroConsentimiento.Consentimiento?,
+    /** Umbral pre-viaje de severidad de alertas en conducción (ADR-005, RD-04). */
+    val umbralSeveridad: UmbralAlertaSeveridad = UmbralAlertaSeveridad.CRITICO_Y_ALTO,
 )
 
 /** Pestaña activa de la barra inferior (Mapa / Ajustes). */

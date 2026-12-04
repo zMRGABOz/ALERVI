@@ -2,6 +2,7 @@ package cl.alervi.di
 
 import android.content.Context
 import cl.alervi.data.local.CachePuntosPublicos
+import cl.alervi.data.local.PreferenciasAlertas
 import cl.alervi.data.local.RegistroConsentimiento
 import dagger.Module
 import dagger.Provides
@@ -40,7 +41,16 @@ object NetworkModule {
     fun proveerCachePuntos(
         json: Json,
         @ApplicationContext context: Context,
-    ): CachePuntosPublicos = CachePuntosPublicos(json, context.filesDir)
+    ): CachePuntosPublicos =
+        CachePuntosPublicos(
+            json = json,
+            directorioBase = context.filesDir,
+            proveedorSemilla = {
+                context.assets.open(SEMILLA_PUNTOS_ASSET).bufferedReader().use { it.readText() }
+            },
+        )
+
+    private const val SEMILLA_PUNTOS_ASSET = "fixtures/puntos_criticos_publicos.json"
 
     /**
      * Registro LOCAL del consentimiento Ley 21.719 (§5.3, R-5) sobre
@@ -51,4 +61,9 @@ object NetworkModule {
     @Singleton
     fun proveerRegistroConsentimiento(@ApplicationContext context: Context): RegistroConsentimiento =
         RegistroConsentimiento.desdeContexto(context)
+
+    @Provides
+    @Singleton
+    fun proveerPreferenciasAlertas(@ApplicationContext context: Context): PreferenciasAlertas =
+        PreferenciasAlertas.desdeContexto(context)
 }

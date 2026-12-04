@@ -5,6 +5,7 @@ import cl.alervi.domain.model.EvaluacionAlerta
 import cl.alervi.domain.model.MotivoSupresion
 import cl.alervi.domain.model.NivelRiesgo
 import cl.alervi.domain.model.PatronSonoro
+import cl.alervi.domain.model.UmbralAlertaSeveridad
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -99,6 +100,22 @@ class PoliticaAvisosTest {
             )
         assertEquals(
             DecisionAviso.Omitir(MotivoOmisionAviso.AUDIO_OCUPADO),
+            decision,
+        )
+    }
+
+    @Test
+    fun `ADR-005 omite aviso cuando el nivel del punto no alcanza el umbral pre-viaje`() {
+        val decision =
+            PoliticaAvisos.decidir(
+                evaluacion = conAlerta(), // NivelRiesgo.ALTO
+                sesionActiva = true,
+                puntosAdvertidos = emptySet(),
+                audioOcupado = false,
+                umbralSeveridad = UmbralAlertaSeveridad.SOLO_CRITICO,
+            )
+        assertEquals(
+            DecisionAviso.Omitir(MotivoOmisionAviso.SEVERIDAD_FILTRADA),
             decision,
         )
     }

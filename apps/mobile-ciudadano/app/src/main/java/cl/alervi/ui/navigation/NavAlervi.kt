@@ -87,6 +87,7 @@ private fun ContenidoApp(
     val consentimiento by appVm.consentimiento.collectAsStateWithLifecycle()
     val permiso by appVm.permisoUbicacion.collectAsStateWithLifecycle()
     val alertasActivas by appVm.alertasActivas.collectAsStateWithLifecycle()
+    val umbralSeveridad by appVm.umbralSeveridad.collectAsStateWithLifecycle()
     val alerta by appVm.alertaActual.collectAsStateWithLifecycle()
 
     // Estado real del permiso al abrir o retomar la app (TC-27): no se vuelve a
@@ -207,6 +208,10 @@ private fun ContenidoApp(
                                 navegador.navigate(Rutas.detalle(idPunto))
                             },
                             onReintentar = { mapaVm.cargar() },
+                            onFiltrarNivel = { nivel -> mapaVm.seleccionarFiltroNivel(nivel) },
+                            // TC-27: el punto azul y el botón "Mi ubicación"
+                            // solo existen con permiso vigente.
+                            permisoUbicacionConcedido = permiso == EstadoPermisoUbicacion.CONCEDIDO,
                         )
                     }
 
@@ -227,6 +232,7 @@ private fun ContenidoApp(
                                     permiso = permiso,
                                     alertasActivas = alertasActivas,
                                     consentimiento = consentimiento,
+                                    umbralSeveridad = umbralSeveridad,
                                 ),
                             onAlternarAlertas = { activar ->
                                 if (activar) {
@@ -238,6 +244,9 @@ private fun ContenidoApp(
                             },
                             onAbrirPrivacidad = { navegador.navigate(Rutas.PRIVACIDAD) },
                             onVolver = { navegador.popBackStack() },
+                            onCambiarUmbralSeveridad = { umbral ->
+                                appVm.actualizarUmbralSeveridad(umbral)
+                            },
                         )
                     }
 

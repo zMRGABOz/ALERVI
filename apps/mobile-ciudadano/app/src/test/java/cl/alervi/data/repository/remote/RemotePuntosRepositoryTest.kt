@@ -125,4 +125,21 @@ class RemotePuntosRepositoryTest {
             val r = repo().obtenerDetalle(999)
             assertTrue(r.isFailure)
         }
+
+    @Test
+    fun `falla de red con cache disponible sirve catalogo local y activa operandoDesdeCacheLocal`() =
+        runTest {
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(geojsonUnPunto))
+            server.enqueue(MockResponse().setResponseCode(503).setBody("backend caido"))
+
+            val repositorio = repo()
+            val primera = repositorio.obtenerPuntos(comuna = "Concepción")
+            assertTrue(primera.isSuccess)
+            assertEquals(false, repositorio.operandoDesdeCacheLocal)
+
+            val segunda = repositorio.obtenerPuntos(comuna = "Concepción")
+            assertTrue(segunda.isSuccess)
+            assertEquals(true, repositorio.operandoDesdeCacheLocal)
+            assertEquals(101, segunda.getOrThrow().single().idPunto)
+        }
 }

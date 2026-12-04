@@ -1,7 +1,6 @@
 package cl.alervi.ui.pantallas
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -38,14 +37,12 @@ import cl.alervi.domain.model.NivelRiesgo
 import cl.alervi.domain.model.PatronSonoro
 import cl.alervi.ui.components.BotonPrimario
 import cl.alervi.ui.theme.AlerviTheme
-import cl.alervi.ui.theme.BordeAlervi
-import cl.alervi.ui.theme.FondoAlervi
 import cl.alervi.ui.theme.RiesgoAlto
 import cl.alervi.ui.theme.RiesgoCritico
 import cl.alervi.ui.theme.SuperficieAlervi
 import cl.alervi.ui.theme.TextoPrincipal
-import cl.alervi.ui.theme.TextoPrincipalSuave
 import cl.alervi.ui.theme.TextoSecundario
+import cl.alervi.ui.theme.TituloAlervi
 
 /**
  * Pantalla 05 · Alerta de proximidad (mock 05).
@@ -66,7 +63,7 @@ fun AlertaScreen(
 ) {
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = FondoAlervi,
+        color = SuperficieAlervi,
     ) {
         Column(
             modifier =
@@ -75,12 +72,19 @@ fun AlertaScreen(
                     .statusBarsPadding()
                     .navigationBarsPadding(),
         ) {
-            // Barra superior naranja (mock 05), decorativa.
+            // Barra superior de urgencia (RD-04): crítico + alto, de alto contraste.
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(8.dp)
+                        .background(RiesgoCritico),
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
                         .background(RiesgoAlto),
             )
             Box(
@@ -101,16 +105,15 @@ fun AlertaScreen(
                     Box(
                         modifier =
                             Modifier
-                                .size(104.dp)
-                                .background(color = SuperficieAlervi, shape = CircleShape)
-                                .border(width = 1.dp, color = BordeAlervi, shape = CircleShape),
+                                .size(96.dp)
+                                .background(color = RiesgoCritico, shape = CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         // Signo decorativo: el rótulo «PRECAUCIÓN» ya transmite
                         // el significado, por eso se oculta a TalkBack (E1 §4.4).
                         Text(
                             text = stringResource(R.string.alerta_signo),
-                            color = RiesgoCritico,
+                            color = SuperficieAlervi,
                             fontSize = 44.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.clearAndSetSemantics { },
@@ -128,7 +131,7 @@ fun AlertaScreen(
                     Text(
                         text = alerta.mensajeVisual,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextoPrincipal,
+                        color = TituloAlervi,
                         textAlign = TextAlign.Center,
                         // RNF-U-4/E1 §4.4: el aviso se anuncia a TalkBack en
                         // cuanto aparece, sin exigir interacción (RD-04).
@@ -147,7 +150,7 @@ fun AlertaScreen(
                             alerta.instruccionSeguridad
                                 ?: stringResource(R.string.alerta_instruccion_predeterminada),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextoPrincipalSuave,
+                        color = TextoPrincipal,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -184,7 +187,7 @@ fun AlertaScreen(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF101216)
+@Preview(showBackground = true, backgroundColor = 0xFFFFFFFF)
 @Composable
 private fun AlertaScreenPreview() {
     AlerviTheme {

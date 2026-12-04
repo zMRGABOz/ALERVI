@@ -33,13 +33,12 @@ import cl.alervi.ui.components.TarjetaAlervi
 import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.BordeAlervi
 import cl.alervi.ui.theme.FondoAlervi
-import cl.alervi.ui.theme.TealClaro
-import cl.alervi.ui.theme.TextoPrincipal
-import cl.alervi.ui.theme.TextoPrincipalSuave
+import cl.alervi.ui.theme.SuperficieAtenuada
 import cl.alervi.ui.theme.TextoSecundario
+import cl.alervi.ui.theme.TituloAlervi
 
 /** Recuadro neutro de la propuesta de valor (mock 01). */
-private val FormaRecuadro = RoundedCornerShape(20.dp)
+private val FormaRecuadro = RoundedCornerShape(12.dp)
 
 /**
  * Pantalla 01 · Bienvenida (mock 01).
@@ -87,7 +86,7 @@ fun BienvenidaScreen(
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.displaySmall,
-                    color = TextoPrincipal,
+                    color = TituloAlervi,
                 )
                 Spacer(Modifier.height(24.dp))
                 TarjetaAlervi(modifier = Modifier.fillMaxWidth()) {
@@ -95,13 +94,13 @@ fun BienvenidaScreen(
                         Text(
                             text = stringResource(R.string.bienvenida_propuesta_titulo),
                             style = MaterialTheme.typography.titleLarge,
-                            color = TealClaro,
+                            color = TituloAlervi,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = stringResource(R.string.bienvenida_propuesta_cuerpo),
                             style = MaterialTheme.typography.bodyLarge,
-                            color = TextoPrincipalSuave,
+                            color = TextoSecundario,
                         )
                     }
                 }
@@ -110,7 +109,7 @@ fun BienvenidaScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .background(color = FondoAlervi, shape = FormaRecuadro)
+                            .background(color = SuperficieAtenuada, shape = FormaRecuadro)
                             .border(width = 1.dp, color = BordeAlervi, shape = FormaRecuadro),
                 ) {
                     Text(
@@ -153,7 +152,7 @@ fun BienvenidaScreen(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF101216)
+@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
 @Composable
 private fun BienvenidaScreenPreview() {
     AlerviTheme {

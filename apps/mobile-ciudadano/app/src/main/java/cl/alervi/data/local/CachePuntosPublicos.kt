@@ -3,6 +3,7 @@ package cl.alervi.data.local
 import cl.alervi.data.api.dto.GeoJsonFeatureCollectionDto
 import cl.alervi.data.mapper.Mapeadores
 import cl.alervi.domain.model.PuntoCritico
+import cl.alervi.domain.usecase.GrillaEspacialPuntos
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -28,37 +29,65 @@ import kotlinx.serialization.json.Json
 class CachePuntosPublicos(
     private val json: Json,
     directorioBase: File,
+    private val proveedorSemilla: (() -> String?)? = null,
 ) {
     private val archivo = File(directorioBase, NOMBRE_ARCHIVO)
     private var memoria: List<PuntoCritico> = emptyList()
+    private var grillaMemoria: GrillaEspacialPuntos? = null
     private val mutex = Mutex()
 
-    /** Guarda la capa recibida (memoria + archivo). */
+    /** Guarda la capa recibida (memoria + grilla UTM + archivo). */
     suspend fun guardar(fc: GeoJsonFeatureCollectionDto): Unit =
         mutex.withLock {
-            memoria = Mapeadores.aPuntos(fc)
+            val puntos = Mapeadores.aPuntos(fc)
+            memoria = puntos
+            grillaMemoria = if (puntos.isNotEmpty()) GrillaEspacialPuntos(puntos) else null
             withContext(Dispatchers.IO) {
                 runCatching { archivo.parentFile?.mkdirs(); archivo.writeText(json.encodeToString(fc)) }
             }
         }
 
     /**
-     * Devuelve la caché: memoria si existe; si no, el archivo persistido.
-     * Lista vacía si nunca se descargó la capa.
+     * Devuelve la caché: memoria si existe; si no, el archivo persistido;
+     * si tampoco existe archivo en disco, intenta cargar la semilla inicial
+     * embebida en assets (modo offline permanente, ADR-004).
      */
     suspend fun cargar(): List<PuntoCritico> =
         mutex.withLock {
             if (memoria.isNotEmpty()) return@withLock memoria
             withContext(Dispatchers.IO) {
-                val texto =
-                    runCatching { archivo.readText() }.getOrNull()
-                        ?: return@withContext emptyList()
-                val fc =
-                    runCatching { json.decodeFromString<GeoJsonFeatureCollectionDto>(texto) }
-                        .getOrNull() ?: return@withContext emptyList()
-                Mapeadores.aPuntos(fc).also { memoria = it }
+                val puntos = cargarDesdeDiscoOSemilla()
+                memoria = puntos
+                grillaMemoria = if (puntos.isNotEmpty()) GrillaEspacialPuntos(puntos) else null
+                puntos
             }
         }
+
+    /**
+     * Devuelve la grilla espacial UTM 18S pre-calculada para el catálogo actual
+     * ($\mathcal{O}(1)$ tras la primera indexación), o `null` si el catálogo está vacío.
+     */
+    suspend fun cargarGrilla(): GrillaEspacialPuntos? {
+        cargar()
+        return mutex.withLock { grillaMemoria }
+    }
+
+    private fun cargarDesdeDiscoOSemilla(): List<PuntoCritico> {
+        val textoArchivo = runCatching { archivo.readText() }.getOrNull()
+        if (textoArchivo != null) {
+            val fc =
+                runCatching { json.decodeFromString<GeoJsonFeatureCollectionDto>(textoArchivo) }
+                    .getOrNull() ?: return emptyList()
+            return Mapeadores.aPuntos(fc)
+        }
+        val textoSemilla =
+            runCatching { proveedorSemilla?.invoke() }.getOrNull()
+                ?: return emptyList()
+        val fcSemilla =
+            runCatching { json.decodeFromString<GeoJsonFeatureCollectionDto>(textoSemilla) }
+                .getOrNull() ?: return emptyList()
+        return Mapeadores.aPuntos(fcSemilla)
+    }
 
     private companion object {
         const val NOMBRE_ARCHIVO = "cache_puntos_publicos.json"

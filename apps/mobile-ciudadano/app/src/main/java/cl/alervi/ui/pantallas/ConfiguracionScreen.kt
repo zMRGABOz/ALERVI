@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,7 +23,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import cl.alervi.R
 import cl.alervi.data.local.RegistroConsentimiento
+import cl.alervi.domain.model.UmbralAlertaSeveridad
 import cl.alervi.ui.components.CabeceraPantalla
 import cl.alervi.ui.components.PuntoEstado
 import cl.alervi.ui.components.TarjetaAlervi
@@ -41,9 +46,12 @@ import cl.alervi.ui.estado.EstadoConfiguracion
 import cl.alervi.ui.estado.EstadoPermisoUbicacion
 import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.BordeAlervi
+import cl.alervi.ui.theme.BordeControl
+import cl.alervi.ui.theme.ExitoTexto
 import cl.alervi.ui.theme.FondoAlervi
+import cl.alervi.ui.theme.PrimarioAlervi
 import cl.alervi.ui.theme.RiesgoCritico
-import cl.alervi.ui.theme.TealActivo
+import cl.alervi.ui.theme.SuperficieAlervi
 import cl.alervi.ui.theme.TextoPrincipal
 import cl.alervi.ui.theme.TextoSecundario
 import cl.alervi.ui.util.Formato
@@ -54,7 +62,8 @@ import cl.alervi.ui.util.Formato
  * Estado del sistema según el permiso de ubicación (TC-27: sin prometer
  * monitoreo cuando falta el permiso; RB-1 piloto Concepción; RB-14 sesión),
  * un ÚNICO switch maestro de alertas (sin switches
- * separados visual/sonoro), fecha del consentimiento registrado (§5.3),
+ * separados visual/sonoro), selector de umbral de severidad pre-viaje
+ * (ADR-005, RD-04, RB-6), fecha del consentimiento registrado (§5.3),
  * acceso a la política de privacidad y «Sobre ALERVI» (RB-6).
  */
 @Composable
@@ -64,6 +73,7 @@ fun ConfiguracionScreen(
     onAbrirPrivacidad: () -> Unit,
     onVolver: () -> Unit,
     modifier: Modifier = Modifier,
+    onCambiarUmbralSeveridad: (UmbralAlertaSeveridad) -> Unit = {},
 ) {
     Column(
         modifier =
@@ -87,6 +97,7 @@ fun ConfiguracionScreen(
             TarjetaPreferencias(
                 estado = estado,
                 onAlternarAlertas = onAlternarAlertas,
+                onCambiarUmbralSeveridad = onCambiarUmbralSeveridad,
             )
             Spacer(Modifier.height(24.dp))
             FilaEnlacePrivacidad(onAbrirPrivacidad = onAbrirPrivacidad)
@@ -108,7 +119,7 @@ private fun TarjetaEstadoSistema(estado: EstadoConfiguracion) {
         when (estado.permiso) {
             EstadoPermisoUbicacion.CONCEDIDO ->
                 Triple(
-                    TealActivo,
+                    ExitoTexto,
                     stringResource(R.string.configuracion_ubicacion_concedida),
                     listOf(
                         stringResource(R.string.configuracion_piloto),
@@ -168,13 +179,13 @@ private fun TarjetaEstadoSistema(estado: EstadoConfiguracion) {
 }
 
 /**
- * Switch maestro de alertas (RB-14). La fila completa es el control: etiqueta
- * textual + rol de interruptor + estado anunciado (E1 §4.4).
+ * Switch maestro de alertas (RB-14) y selector pre-viaje de severidad (ADR-005, RD-04).
  */
 @Composable
 private fun TarjetaPreferencias(
     estado: EstadoConfiguracion,
     onAlternarAlertas: (Boolean) -> Unit,
+    onCambiarUmbralSeveridad: (UmbralAlertaSeveridad) -> Unit,
 ) {
     TarjetaAlervi(modifier = Modifier.fillMaxWidth()) {
         Column {
@@ -207,6 +218,51 @@ private fun TarjetaPreferencias(
                 Switch(
                     checked = estado.alertasActivas,
                     onCheckedChange = null,
+                    colors =
+                        SwitchDefaults.colors(
+                            checkedThumbColor = SuperficieAlervi,
+                            checkedTrackColor = PrimarioAlervi,
+                            checkedBorderColor = PrimarioAlervi,
+                            uncheckedThumbColor = BordeControl,
+                            uncheckedTrackColor = SuperficieAlervi,
+                            uncheckedBorderColor = BordeControl,
+                        ),
+                )
+            }
+            HorizontalDivider(
+                color = BordeAlervi,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = stringResource(R.string.configuracion_umbral_titulo),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextoPrincipal,
+                )
+                Spacer(Modifier.height(8.dp))
+                OpcionUmbralSeveridad(
+                    titulo = stringResource(R.string.configuracion_umbral_critico_alto),
+                    detalle = stringResource(R.string.configuracion_umbral_critico_alto_detalle),
+                    seleccionado = estado.umbralSeveridad == UmbralAlertaSeveridad.CRITICO_Y_ALTO,
+                    onClick = { onCambiarUmbralSeveridad(UmbralAlertaSeveridad.CRITICO_Y_ALTO) },
+                )
+                OpcionUmbralSeveridad(
+                    titulo = stringResource(R.string.configuracion_umbral_solo_critico),
+                    detalle = stringResource(R.string.configuracion_umbral_solo_critico_detalle),
+                    seleccionado = estado.umbralSeveridad == UmbralAlertaSeveridad.SOLO_CRITICO,
+                    onClick = { onCambiarUmbralSeveridad(UmbralAlertaSeveridad.SOLO_CRITICO) },
+                )
+                OpcionUmbralSeveridad(
+                    titulo = stringResource(R.string.configuracion_umbral_todos),
+                    detalle = stringResource(R.string.configuracion_umbral_todos_detalle),
+                    seleccionado = estado.umbralSeveridad == UmbralAlertaSeveridad.TODOS,
+                    onClick = { onCambiarUmbralSeveridad(UmbralAlertaSeveridad.TODOS) },
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.configuracion_umbral_nota_rb6),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextoSecundario,
                 )
             }
             estado.consentimiento?.let { consentimiento ->
@@ -221,7 +277,7 @@ private fun TarjetaPreferencias(
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
-                        tint = TealActivo,
+                        tint = ExitoTexto,
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -235,6 +291,50 @@ private fun TarjetaPreferencias(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OpcionUmbralSeveridad(
+    titulo: String,
+    detalle: String,
+    seleccionado: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .selectable(
+                    selected = seleccionado,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
+                .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(
+            selected = seleccionado,
+            onClick = null,
+            colors =
+                RadioButtonDefaults.colors(
+                    selectedColor = PrimarioAlervi,
+                    unselectedColor = TextoSecundario,
+                ),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                text = titulo,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextoPrincipal,
+            )
+            Text(
+                text = detalle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextoSecundario,
+            )
         }
     }
 }
@@ -289,7 +389,7 @@ private fun TarjetaSobreAlervi() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF101216)
+@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
 @Composable
 private fun ConfiguracionScreenPreview() {
     AlerviTheme {

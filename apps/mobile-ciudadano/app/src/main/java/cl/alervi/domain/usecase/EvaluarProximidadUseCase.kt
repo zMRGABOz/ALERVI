@@ -8,6 +8,7 @@ import cl.alervi.domain.model.NivelRiesgo
 import cl.alervi.domain.model.PatronSonoro
 import cl.alervi.domain.model.PuntoCritico
 import cl.alervi.domain.model.Telemetria
+import cl.alervi.domain.model.UmbralAlertaSeveridad
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.cos
@@ -25,16 +26,21 @@ import kotlin.math.sin
  * - **RB-14 (repetición y concurrencia)**: máximo 1 aviso por punto por
  *   sesión; entre varios elegibles se selecciona el de menor TTC y, ante
  *   empate, el de menor id_punto.
+ * - **ADR-005 (filtrado pre-viaje de severidad)**: permite filtrar los
+ *   candidatos elegibles según [UmbralAlertaSeveridad] configurado antes del
+ *   recorrido (`RD-04`).
  *
  * Magnitudes en UTM 18S (RD-06, RNF-C-4): nunca grados tratados como metros.
  *
- * Se usa tal cual en el flavor `mock` y como fallback local del cliente
- * cuando `POST /api/v1/alerts` no responde dentro de 3 s (R-8, E1 §12).
+ * Se usa tal cual en el flavor `mock` y como motor primario *Local-First* del
+ * cliente en el flavor `local` (ADR-004, R-8).
  */
 @Singleton
 class EvaluarProximidadUseCase
     @Inject
     constructor() {
+
+        private data class Elegible(val punto: PuntoCritico, val distanciaM: Double, val ttcS: Double)
 
         private companion object {
         /**
@@ -51,12 +57,14 @@ class EvaluarProximidadUseCase
          * @param puntos candidatos (p. ej., caché local de puntos públicos, R-8).
          * @param puntosYaAdvertidos ids ya advertidos en la sesión (RB-14).
          * @param ahoraMs reloj de referencia para validar antigüedad (inyectable para pruebas).
+         * @param umbralSeveridad filtro pre-viaje de severidad (por defecto [UmbralAlertaSeveridad.TODOS]).
          */
         fun evaluar(
             telemetria: Telemetria,
             puntos: List<PuntoCritico>,
             puntosYaAdvertidos: Set<Int>,
             ahoraMs: Long,
+            umbralSeveridad: UmbralAlertaSeveridad = UmbralAlertaSeveridad.TODOS,
         ): EvaluacionAlerta {
             // --- RB-13: validez de la ubicación -------------------------------
             val antiguedadMs = ahoraMs - telemetria.timestampMs
@@ -77,11 +85,12 @@ class EvaluarProximidadUseCase
                 return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE)
             }
 
-            // --- Candidatura por sesión (RB-14) --------------------------------
-            if (puntos.isEmpty()) {
+            // --- Candidatura por severidad (ADR-005) y sesión (RB-14) ----------
+            val puntosSeveridad = puntos.filter { umbralSeveridad.incluye(it.nivelRiesgo) }
+            if (puntosSeveridad.isEmpty()) {
                 return EvaluacionAlerta.Suprimida(MotivoSupresion.SIN_PUNTOS_EN_RANGO)
             }
-            val noAdvertidos = puntos.filter { it.idPunto !in puntosYaAdvertidos }
+            val noAdvertidos = puntosSeveridad.filter { it.idPunto !in puntosYaAdvertidos }
             if (noAdvertidos.isEmpty()) {
                 return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_PUNTO_YA_ADVERTIDO)
             }
@@ -92,8 +101,6 @@ class EvaluarProximidadUseCase
             // Vector velocidad: x = Este, y = Norte (rumbo 0° = Norte, 90° = Este).
             val vx = telemetria.velocidadMps * sin(rumboRad)
             val vy = telemetria.velocidadMps * cos(rumboRad)
-
-            data class Elegible(val punto: PuntoCritico, val distanciaM: Double, val ttcS: Double)
 
             var enDireccionDeAcercamiento = 0
             val convergentes = mutableListOf<Elegible>()
@@ -133,6 +140,92 @@ class EvaluarProximidadUseCase
             }
 
             // --- RB-14: menor TTC; empate ⇒ menor id_punto --------------------
+            val elegido =
+                convergentes
+                    .sortedWith(
+                        compareBy<Elegible> { it.ttcS }.thenBy { it.punto.idPunto },
+                    ).first()
+
+            return EvaluacionAlerta.ConAlerta(
+                alerta = elegido.punto.comoAlerta(elegido.distanciaM, elegido.ttcS),
+                calculadaEnCliente = true,
+            )
+        }
+
+        /**
+         * Evalúa la telemetría vigente utilizando la poda geométrica de
+         * [GrillaEspacialPuntos] ($\mathcal{O}(k)$ local en 9 celdas vecinas
+         * pre-proyectadas en UTM 18S, invariante $\mathcal{O}(1)$ respecto al
+         * tamaño del catálogo $N$, ADR-004).
+         */
+        fun evaluar(
+            telemetria: Telemetria,
+            grilla: GrillaEspacialPuntos,
+            puntosYaAdvertidos: Set<Int>,
+            ahoraMs: Long,
+            umbralSeveridad: UmbralAlertaSeveridad = UmbralAlertaSeveridad.TODOS,
+        ): EvaluacionAlerta {
+            val antiguedadMs = ahoraMs - telemetria.timestampMs
+            if (antiguedadMs > AlertCheckConstants.MAX_ANTIGUEDAD_MS) {
+                return EvaluacionAlerta.Suprimida(MotivoSupresion.TELEMETRIA_OBSOLETA)
+            }
+            val precision = telemetria.precisionM
+            if (precision == null || precision > AlertCheckConstants.MAX_PRECISION_M) {
+                return EvaluacionAlerta.Suprimida(MotivoSupresion.BAJA_PRECISION_GPS)
+            }
+            if (telemetria.velocidadMps < AlertCheckConstants.MIN_VELOCIDAD_MPS) {
+                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_VELOCIDAD_BAJA)
+            }
+            val rumbo = telemetria.rumboGrados
+            if (rumbo == null) {
+                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE)
+            }
+            if (grilla.totalPuntos == 0) {
+                return EvaluacionAlerta.Suprimida(MotivoSupresion.SIN_PUNTOS_EN_RANGO)
+            }
+
+            val usuario = ProyeccionUtm18S.proyectar(telemetria.longitud, telemetria.latitud)
+            val candidatosCelda =
+                grilla
+                    .candidatosVecinos(usuario.este, usuario.norte)
+                    .filter { umbralSeveridad.incluye(it.punto.nivelRiesgo) }
+            if (candidatosCelda.isEmpty()) {
+                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_TTC_MAYOR_12S)
+            }
+
+            val noAdvertidos = candidatosCelda.filter { it.punto.idPunto !in puntosYaAdvertidos }
+            if (noAdvertidos.isEmpty()) {
+                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_PUNTO_YA_ADVERTIDO)
+            }
+
+            val rumboRad = Math.toRadians(rumbo)
+            val vx = telemetria.velocidadMps * sin(rumboRad)
+            val vy = telemetria.velocidadMps * cos(rumboRad)
+
+            var enDireccionDeAcercamiento = 0
+            val convergentes = mutableListOf<Elegible>()
+            for (candidato in noAdvertidos) {
+                val relX = candidato.este - usuario.este
+                val relY = candidato.norte - usuario.norte
+                val productoEscalar = vx * relX + vy * relY
+                val distancia = hypot(relX, relY)
+                if (productoEscalar <= telemetria.velocidadMps * EPSILON_AVANCE_M) continue
+                enDireccionDeAcercamiento++
+                val ttc = distancia / telemetria.velocidadMps
+                if (ttc > AlertCheckConstants.MAX_TTC_S) continue
+                convergentes += Elegible(candidato.punto, distancia, ttc)
+            }
+
+            if (convergentes.isEmpty()) {
+                val motivo =
+                    if (enDireccionDeAcercamiento > 0) {
+                        MotivoSupresion.SUPRIMIDO_TTC_MAYOR_12S
+                    } else {
+                        MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE
+                    }
+                return EvaluacionAlerta.Suprimida(motivo)
+            }
+
             val elegido =
                 convergentes
                     .sortedWith(

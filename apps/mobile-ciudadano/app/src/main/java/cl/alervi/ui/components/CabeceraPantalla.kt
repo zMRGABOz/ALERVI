@@ -1,5 +1,6 @@
 package cl.alervi.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,12 +23,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import cl.alervi.R
 import cl.alervi.ui.theme.BordeAlervi
-import cl.alervi.ui.theme.TextoPrincipal
+import cl.alervi.ui.theme.SuperficieAlervi
+import cl.alervi.ui.theme.TituloAlervi
 
 /**
- * Cabecera de pantalla: título con semántica de encabezado y, si corresponde,
- * botón atrás con descripción accesible (E1 §4.4). El alto es mínimo, no
- * fijo: crece con el texto ampliado del sistema.
+ * Cabecera de pantalla: superficie blanca, título #17324D con semántica de
+ * encabezado y, si corresponde, botón atrás con descripción accesible
+ * (E1 §4.4). El alto es mínimo, no fijo: crece con el texto ampliado.
  */
 @Composable
 fun CabeceraPantalla(
@@ -37,15 +39,20 @@ fun CabeceraPantalla(
     estiloTitulo: TextStyle = MaterialTheme.typography.headlineMedium,
 ) {
     val descripcionVolver = stringResource(R.string.accion_volver)
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(SuperficieAlervi),
+    ) {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp)
+                    .heightIn(min = 52.dp)
                     .padding(
-                        horizontal = if (onVolver != null) 8.dp else 20.dp,
-                        vertical = 8.dp,
+                        horizontal = if (onVolver != null) 8.dp else 16.dp,
+                        vertical = 6.dp,
                     ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -54,14 +61,14 @@ fun CabeceraPantalla(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = descripcionVolver,
-                        tint = TextoPrincipal,
+                        tint = TituloAlervi,
                     )
                 }
             }
             Text(
                 text = titulo,
                 style = estiloTitulo,
-                color = TextoPrincipal,
+                color = TituloAlervi,
                 modifier =
                     Modifier
                         .weight(1f)

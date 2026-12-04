@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import cl.alervi.data.local.CachePuntosPublicos
+import cl.alervi.data.local.PreferenciasAlertas
 import cl.alervi.data.local.RegistroConsentimiento
 import cl.alervi.di.ModuloUbicacion
 import cl.alervi.di.NetworkModule
@@ -59,6 +60,12 @@ object ModuloPersistenciaPrueba {
     fun registroConsentimiento(
         @ApplicationContext context: Context,
     ): RegistroConsentimiento = RegistroConsentimiento(DataStoreConsentimientoPrueba.obtener(context))
+
+    @Provides
+    @Singleton
+    fun preferenciasAlertas(
+        @ApplicationContext context: Context,
+    ): PreferenciasAlertas = PreferenciasAlertas(DataStorePreferenciasPrueba.obtener(context))
 }
 
 /**
@@ -72,6 +79,24 @@ object ModuloPersistenciaPrueba {
  */
 private object DataStoreConsentimientoPrueba {
     private const val NOMBRE_DATASTORE_PRUEBA = "consentimiento_prueba.preferences_pb"
+
+    @Volatile
+    private var instancia: DataStore<Preferences>? = null
+
+    fun obtener(context: Context): DataStore<Preferences> =
+        instancia ?: synchronized(this) {
+            instancia ?: crear(context).also { instancia = it }
+        }
+
+    private fun crear(context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            produceFile = { File(context.filesDir, NOMBRE_DATASTORE_PRUEBA) },
+        )
+}
+
+private object DataStorePreferenciasPrueba {
+    private const val NOMBRE_DATASTORE_PRUEBA = "preferencias_alertas_prueba.preferences_pb"
 
     @Volatile
     private var instancia: DataStore<Preferences>? = null

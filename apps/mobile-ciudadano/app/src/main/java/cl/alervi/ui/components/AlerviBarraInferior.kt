@@ -19,14 +19,16 @@ import androidx.compose.ui.semantics.semantics
 import cl.alervi.R
 import cl.alervi.ui.estado.PestanaAlervi
 import cl.alervi.ui.theme.BordeAlervi
+import cl.alervi.ui.theme.FondoSeleccionado
+import cl.alervi.ui.theme.PrimarioAlervi
 import cl.alervi.ui.theme.SuperficieAlervi
-import cl.alervi.ui.theme.TealAcento
-import cl.alervi.ui.theme.TealActivo
-import cl.alervi.ui.theme.TextoPrincipal
 import cl.alervi.ui.theme.TextoSecundario
 
 /**
  * Barra inferior de 2 pestañas (Mapa / Ajustes); se omite la pestaña «Puntos».
+ *
+ * Estética institucional: superficie blanca, indicador activo #E8EFF7, ítem
+ * activo #245A81 e inactivo #526173.
  *
  * Accesibilidad (E1 §4.4): la barra tiene descripción y cada pestaña expone
  * su etiqueta textual; los iconos son decorativos.
@@ -57,9 +59,9 @@ fun AlerviBarraInferior(
                 label = { Text(text = stringResource(R.string.barra_pestana_mapa)) },
                 colors =
                     NavigationBarItemDefaults.colors(
-                        indicatorColor = TealAcento,
-                        selectedIconColor = TextoPrincipal,
-                        selectedTextColor = TealActivo,
+                        indicatorColor = FondoSeleccionado,
+                        selectedIconColor = PrimarioAlervi,
+                        selectedTextColor = PrimarioAlervi,
                         unselectedIconColor = TextoSecundario,
                         unselectedTextColor = TextoSecundario,
                     ),
@@ -76,9 +78,9 @@ fun AlerviBarraInferior(
                 label = { Text(text = stringResource(R.string.barra_pestana_ajustes)) },
                 colors =
                     NavigationBarItemDefaults.colors(
-                        indicatorColor = TealAcento,
-                        selectedIconColor = TextoPrincipal,
-                        selectedTextColor = TealActivo,
+                        indicatorColor = FondoSeleccionado,
+                        selectedIconColor = PrimarioAlervi,
+                        selectedTextColor = PrimarioAlervi,
                         unselectedIconColor = TextoSecundario,
                         unselectedTextColor = TextoSecundario,
                     ),

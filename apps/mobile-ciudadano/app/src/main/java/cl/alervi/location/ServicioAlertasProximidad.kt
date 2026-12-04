@@ -20,6 +20,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import cl.alervi.R
+import cl.alervi.data.local.PreferenciasAlertas
 import cl.alervi.data.repository.AlertasRepository
 import cl.alervi.domain.model.AlertaProximidad
 import cl.alervi.domain.model.EvaluacionAlerta
@@ -72,6 +73,9 @@ class ServicioAlertasProximidad : Service() {
 
     @Inject
     lateinit var fuenteUbicacion: FuenteUbicacion
+
+    @Inject
+    lateinit var preferenciasAlertas: PreferenciasAlertas
 
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -133,12 +137,14 @@ class ServicioAlertasProximidad : Service() {
                     )
                 }.getOrNull() ?: return@collect
 
+            val umbral = preferenciasAlertas.umbralActual()
             val decision =
                 PoliticaAvisos.decidir(
                     evaluacion = resultado,
                     sesionActiva = gestorSesion.idSesion() != null,
                     puntosAdvertidos = gestorSesion.advertidos(),
                     audioOcupado = reproductor.estaOcupado,
+                    umbralSeveridad = umbral,
                 )
 
             if (decision is DecisionAviso.Emitir) {

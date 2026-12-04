@@ -50,6 +50,14 @@
     <string name="configuracion_alertas_titulo">Alertas de proximidad</string>
     <string name="configuracion_alertas_detalle">Avisos visuales y sonoros al acercarte a un punto crítico.</string>
     <string name="configuracion_consentimiento_formato">Consentimiento aceptado el %1$s</string>
+    <string name="configuracion_umbral_titulo">Umbral de avisos en conducción (pre-viaje)</string>
+    <string name="configuracion_umbral_critico_alto">Crítico y Alto (recomendado)</string>
+    <string name="configuracion_umbral_critico_alto_detalle">Focaliza los avisos en cruces de prioridad alta y crítica para reducir la fatiga acústica.</string>
+    <string name="configuracion_umbral_solo_critico">Solo Crítico</string>
+    <string name="configuracion_umbral_solo_critico_detalle">Emite avisos únicamente ante intersecciones de máxima prioridad municipal.</string>
+    <string name="configuracion_umbral_todos">Todos los niveles</string>
+    <string name="configuracion_umbral_todos_detalle">Emite avisos para puntos de riesgo Crítico, Alto, Medio y Bajo.</string>
+    <string name="configuracion_umbral_nota_rb6">Filtrar avisos oculta puntos de menor prioridad relativa; la ausencia de alerta no certifica que la vía sea segura (RB-6).</string>
     <string name="configuracion_privacidad">Política de privacidad</string>
     <string name="configuracion_seccion_sobre">Sobre ALERVI</string>
 

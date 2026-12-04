@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,15 +48,20 @@ import cl.alervi.ui.estado.EstadoDetalle
 import cl.alervi.ui.theme.AlerviTheme
 import cl.alervi.ui.theme.BordeAlervi
 import cl.alervi.ui.theme.FondoAlervi
-import cl.alervi.ui.theme.RiesgoAlto
-import cl.alervi.ui.theme.TealActivo
+import cl.alervi.ui.theme.InfoFondo
+import cl.alervi.ui.theme.InfoTexto
+import cl.alervi.ui.theme.PrimarioAlervi
+import cl.alervi.ui.theme.SuperficieAtenuada
 import cl.alervi.ui.theme.TextoPrincipal
-import cl.alervi.ui.theme.TextoPrincipalSuave
 import cl.alervi.ui.theme.TextoSecundario
+import cl.alervi.ui.theme.TituloAlervi
 import cl.alervi.ui.util.Formato
 
 /** Marco del aviso de procedencia y de la advertencia legal (RB-6). */
-private val FormaAviso = RoundedCornerShape(16.dp)
+private val FormaAviso = RoundedCornerShape(12.dp)
+
+/** Marco del mini mapa, con borde institucional #D6DEE8. */
+private val FormaMiniMapa = RoundedCornerShape(12.dp)
 
 /**
  * Pantalla 04 · Detalle de punto crítico (mock 04).
@@ -97,7 +103,7 @@ fun DetalleScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = TealActivo)
+                        CircularProgressIndicator(color = PrimarioAlervi)
                         Spacer(Modifier.height(16.dp))
                         Text(
                             text = stringResource(R.string.detalle_cargando),
@@ -154,14 +160,31 @@ private fun ContenidoDetalle(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        MiniMapaAlervi(
-            latitud = detalle.latitud,
-            longitud = detalle.longitud,
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(200.dp),
-        )
+                    .padding(start = 20.dp, top = 12.dp, end = 20.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(200.dp)
+                        .clip(FormaMiniMapa)
+                        .background(color = FondoAlervi, shape = FormaMiniMapa)
+                        .border(width = 1.dp, color = BordeAlervi, shape = FormaMiniMapa),
+            ) {
+                MiniMapaAlervi(
+                    latitud = detalle.latitud,
+                    longitud = detalle.longitud,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(200.dp),
+                )
+            }
+        }
         Column(
             modifier =
                 Modifier
@@ -173,7 +196,7 @@ private fun ContenidoDetalle(
             Text(
                 text = detalle.nombreInterseccion,
                 style = MaterialTheme.typography.headlineMedium,
-                color = TextoPrincipal,
+                color = TituloAlervi,
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(4.dp))
@@ -195,7 +218,7 @@ private fun ContenidoDetalle(
                 Text(
                     text = Formato.indice(detalle.indicePrioridad),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = TextoPrincipal,
+                    color = TituloAlervi,
                     modifier = Modifier.alignByBaseline(),
                 )
                 Text(
@@ -247,30 +270,33 @@ private fun ContenidoDetalle(
                     Text(
                         text = explicacion,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextoPrincipalSuave,
+                        color = TextoPrincipal,
                         modifier = Modifier.padding(16.dp),
                     )
                 }
             }
             if (detalle.origen == OrigenDetalle.RESPALDO_LISTA) {
                 Spacer(Modifier.height(16.dp))
-                TarjetaAlervi(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = RiesgoAlto,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.detalle_aviso_respaldo),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextoPrincipalSuave,
-                        )
-                    }
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(color = InfoFondo, shape = FormaAviso)
+                            .border(width = 1.dp, color = BordeAlervi, shape = FormaAviso)
+                            .padding(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = InfoTexto,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.detalle_aviso_respaldo),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InfoTexto,
+                    )
                 }
             }
             Spacer(Modifier.height(24.dp))
@@ -278,7 +304,7 @@ private fun ContenidoDetalle(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(color = FondoAlervi, shape = FormaAviso)
+                        .background(color = SuperficieAtenuada, shape = FormaAviso)
                         .border(width = 1.dp, color = BordeAlervi, shape = FormaAviso),
             ) {
                 Text(
@@ -335,7 +361,7 @@ private fun tendencia(raw: String?): String? =
         null -> null
     }
 
-@Preview(showBackground = true, backgroundColor = 0xFF101216)
+@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
 @Composable
 private fun DetalleScreenPreview() {
     AlerviTheme {

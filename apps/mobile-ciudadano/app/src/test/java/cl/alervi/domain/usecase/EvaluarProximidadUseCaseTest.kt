@@ -232,4 +232,30 @@ class EvaluarProximidadUseCaseTest {
         assertFalse("el toString no debe exponer la longitud", texto.contains("-73"))
         assertFalse("el toString no debe exponer la latitud", texto.contains("-36"))
     }
+
+    @Test
+    fun `evaluar con GrillaEspacialPuntos produce resultado identico al barrido lineal`() {
+        val puntos =
+            listOf(
+                punto(201, lonEsteDe(100.0), latBase),
+                punto(202, lonEsteDe(60.0), latBase),
+                punto(999, lonEsteDe(2_500.0), latNorteDe(2_500.0)), // celda lejana
+            )
+        val grilla = GrillaEspacialPuntos(puntos)
+
+        val rGrilla = useCase.evaluar(telemetria(), grilla, emptySet(), ahora) as EvaluacionAlerta.ConAlerta
+        val rLineal = useCase.evaluar(telemetria(), puntos, emptySet(), ahora) as EvaluacionAlerta.ConAlerta
+
+        assertEquals(rLineal.alerta.idPunto, rGrilla.alerta.idPunto)
+        assertEquals(rLineal.alerta.distanciaM, rGrilla.alerta.distanciaM, 1e-6)
+        assertEquals(rLineal.alerta.ttcSegundos, rGrilla.alerta.ttcSegundos, 1e-6)
+
+        // Grilla vacía o celdas vecinas sin puntos
+        val rVacia = useCase.evaluar(telemetria(), GrillaEspacialPuntos(emptyList()), emptySet(), ahora)
+        assertEquals(MotivoSupresion.SIN_PUNTOS_EN_RANGO, (rVacia as EvaluacionAlerta.Suprimida).motivo)
+
+        val soloLejano = GrillaEspacialPuntos(listOf(punto(999, lonEsteDe(2_500.0), latNorteDe(2_500.0))))
+        val rLejano = useCase.evaluar(telemetria(), soloLejano, emptySet(), ahora)
+        assertEquals(MotivoSupresion.SUPRIMIDO_TTC_MAYOR_12S, (rLejano as EvaluacionAlerta.Suprimida).motivo)
+    }
 }

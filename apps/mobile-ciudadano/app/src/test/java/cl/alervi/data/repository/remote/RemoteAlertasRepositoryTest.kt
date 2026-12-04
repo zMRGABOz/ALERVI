@@ -105,7 +105,18 @@ class RemoteAlertasRepositoryTest {
     }
 
     @Test
-    fun `respuesta del backend dentro del timeout se usa tal cual (calculadaEnCliente=false)`() =
+    fun `ADR-004 local-first con cache poblada evalua en memoria con grilla UTM sin emitir peticion HTTP`() =
+        runTest {
+            cache.guardar(fcConPuntoEste())
+            val repo = RemoteAlertasRepository(retrofit(cliente()).create(AlertasApi::class.java), cache, EvaluarProximidadUseCase())
+            val r = repo.evaluar(telemetria(), emptySet(), ahora) as EvaluacionAlerta.ConAlerta
+            assertEquals(101, r.alerta.idPunto)
+            assertTrue("debe marcarse como calculada en el cliente (Local-First)", r.calculadaEnCliente)
+            assertEquals("no debe enviarse ninguna peticion HTTP si la cache local esta disponible", 0, server.requestCount)
+        }
+
+    @Test
+    fun `respaldo remoto cuando la cache local esta vacia usa respuesta del backend (calculadaEnCliente=false)`() =
         runTest {
             server.enqueue(
                 MockResponse()
@@ -136,30 +147,11 @@ class RemoteAlertasRepositoryTest {
         }
 
     @Test
-    fun `R-8 backend lento (mas de 3 s) activa el calculo local con la cache`() =
+    fun `sin cache local y fallo del backend devuelve evaluacion suprimida sin puntos`() =
         runTest {
-            cache.guardar(fcConPuntoEste()) // caché de puntos públicos (R-8)
-            server.dispatcher =
-                object : Dispatcher() {
-                    override fun dispatch(request: RecordedRequest): MockResponse {
-                        Thread.sleep(5_000) // excede los 3 s de R-8
-                        return MockResponse().setHeader("Content-Type", "application/json").setBody("{}")
-                    }
-                }
-            val repo = RemoteAlertasRepository(retrofit(cliente()).create(AlertasApi::class.java), cache, EvaluarProximidadUseCase())
-            val r = repo.evaluar(telemetria(), emptySet(), ahora) as EvaluacionAlerta.ConAlerta
-            assertEquals(101, r.alerta.idPunto)
-            assertTrue("debe marcarse como calculada en el cliente", r.calculadaEnCliente)
-        }
-
-    @Test
-    fun `fallo del backend (HTTP 500) tambien cae al calculo local`() =
-        runTest {
-            cache.guardar(fcConPuntoEste())
             server.enqueue(MockResponse().setResponseCode(500).setBody("boom"))
             val repo = RemoteAlertasRepository(retrofit(cliente()).create(AlertasApi::class.java), cache, EvaluarProximidadUseCase())
-            val r = repo.evaluar(telemetria(), emptySet(), ahora) as EvaluacionAlerta.ConAlerta
-            assertEquals(101, r.alerta.idPunto)
-            assertTrue(r.calculadaEnCliente)
+            val r = repo.evaluar(telemetria(), emptySet(), ahora)
+            assertTrue(r is EvaluacionAlerta.Suprimida)
         }
 }

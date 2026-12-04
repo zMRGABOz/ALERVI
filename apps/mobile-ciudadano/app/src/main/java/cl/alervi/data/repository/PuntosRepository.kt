@@ -25,6 +25,13 @@ interface PuntosRepository {
     ): Result<List<PuntoCritico>>
 
     /**
+     * Indica si la última carga de puntos proviene del catálogo local
+     * (caché o semilla offline) debido a una falla o ausencia de red.
+     */
+    val operandoDesdeCacheLocal: Boolean
+        get() = false
+
+    /**
      * Detalle público extendido de un punto. En `local`, si el endpoint de
      * detalle responde 404 (stub ausente en `develop`), devuelve el respaldo
      * construido desde las `properties` de la lista con
