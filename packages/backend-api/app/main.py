@@ -246,7 +246,7 @@ async def cargar_datos_viales(
     current_user: dict = Depends(require_admin),
 ):
     """Carga antecedentes viales, registra fuentes y valida registros territoriales (RF-1)."""
-    return crud_service.procesar_carga_vial(db, payload)
+    return crud_service.procesar_carga_vial(db, payload, current_user=current_user)
 
 
 # ==============================================================================

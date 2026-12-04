@@ -60,7 +60,7 @@ CREATE INDEX idx_fotografia_ficha ON fotografia (id_ficha);
 CREATE TABLE evento_auditoria (
     id_evento        integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_usuario       integer REFERENCES usuario(id_usuario),
-    accion           text NOT NULL CHECK(accion IN ('login_ok', 'login_fallido', 'ficha_crear', 'ficha_editar', 'ficha_eliminar', 'foto_subir', 'foto_eliminar', 'usuario_crear', 'usuario_editar', 'factor_crear', 'factor_editar')),
+    accion           text NOT NULL CHECK(accion IN ('login_ok', 'login_fallido', 'ficha_crear', 'ficha_editar', 'ficha_eliminar', 'foto_subir', 'foto_eliminar', 'usuario_crear', 'usuario_editar', 'factor_crear', 'factor_editar', 'ingesta_conaset')),
     fecha_hora       timestamptz NOT NULL DEFAULT now(),
     entidad_afectada text,
     id_afectado      integer CHECK ((entidad_afectada IS NULL) = (id_afectado IS NULL))
