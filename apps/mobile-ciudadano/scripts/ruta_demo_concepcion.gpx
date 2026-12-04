@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="ALERVI Demo R5" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>Ruta Demo Concepcion - Eje Vial Real (Heading 333 deg)</name>
+    <desc>Trayectoria sobre calzada real de Concepcion (rumbo 333 deg NNO) a 54 km/h (15 m/s) aproximandose a #101 (ALTO) y #457 (CRITICO).</desc>
+  </metadata>
+  <trk>
+    <name>Calzada Concepcion NNO (54 km/h)</name>
+    <trkseg>
+      <trkpt lat="-36.829478" lon="-73.052640"><ele>15</ele><time>2026-12-04T15:00:00Z</time></trkpt>
+      <trkpt lat="-36.829358" lon="-73.052716"><ele>15</ele><time>2026-12-04T15:00:01Z</time></trkpt>
+      <trkpt lat="-36.829238" lon="-73.052793"><ele>15</ele><time>2026-12-04T15:00:02Z</time></trkpt>
+      <trkpt lat="-36.829118" lon="-73.052869"><ele>15</ele><time>2026-12-04T15:00:03Z</time></trkpt>
+      <trkpt lat="-36.828998" lon="-73.052946"><ele>15</ele><time>2026-12-04T15:00:04Z</time></trkpt>
+      <trkpt lat="-36.828878" lon="-73.053023"><ele>15</ele><time>2026-12-04T15:00:05Z</time></trkpt>
+      <trkpt lat="-36.828758" lon="-73.053099"><ele>15</ele><time>2026-12-04T15:00:06Z</time></trkpt>
+      <trkpt lat="-36.828638" lon="-73.053176"><ele>15</ele><time>2026-12-04T15:00:07Z</time></trkpt>
+      <trkpt lat="-36.828518" lon="-73.053252"><ele>15</ele><time>2026-12-04T15:00:08Z</time></trkpt>
+      <trkpt lat="-36.828398" lon="-73.053329"><ele>15</ele><time>2026-12-04T15:00:09Z</time></trkpt>
+      <trkpt lat="-36.828278" lon="-73.053405"><ele>15</ele><time>2026-12-04T15:00:10Z</time></trkpt>
+      <trkpt lat="-36.828158" lon="-73.053482"><ele>15</ele><time>2026-12-04T15:00:11Z</time></trkpt>
+      <trkpt lat="-36.828038" lon="-73.053559"><ele>15</ele><time>2026-12-04T15:00:12Z</time></trkpt>
+      <trkpt lat="-36.827918" lon="-73.053635"><ele>15</ele><time>2026-12-04T15:00:13Z</time></trkpt>
+      <trkpt lat="-36.827798" lon="-73.053712"><ele>15</ele><time>2026-12-04T15:00:14Z</time></trkpt>
+      <trkpt lat="-36.827678" lon="-73.053788"><ele>15</ele><time>2026-12-04T15:00:15Z</time></trkpt>
+      <trkpt lat="-36.827558" lon="-73.053865"><ele>15</ele><time>2026-12-04T15:00:16Z</time></trkpt>
+      <trkpt lat="-36.827438" lon="-73.053941"><ele>15</ele><time>2026-12-04T15:00:17Z</time></trkpt>
+      <trkpt lat="-36.827318" lon="-73.054018"><ele>15</ele><time>2026-12-04T15:00:18Z</time></trkpt>
+      <trkpt lat="-36.827198" lon="-73.054095"><ele>15</ele><time>2026-12-04T15:00:19Z</time></trkpt>
+      <trkpt lat="-36.827078" lon="-73.054171"><ele>15</ele><time>2026-12-04T15:00:20Z</time></trkpt>
+      <trkpt lat="-36.826958" lon="-73.054248"><ele>15</ele><time>2026-12-04T15:00:21Z</time></trkpt>
+      <trkpt lat="-36.826838" lon="-73.054324"><ele>15</ele><time>2026-12-04T15:00:22Z</time></trkpt>
+      <trkpt lat="-36.826718" lon="-73.054401"><ele>15</ele><time>2026-12-04T15:00:23Z</time></trkpt>
+      <trkpt lat="-36.826598" lon="-73.054477"><ele>15</ele><time>2026-12-04T15:00:24Z</time></trkpt>
+      <trkpt lat="-36.826478" lon="-73.054554"><ele>15</ele><time>2026-12-04T15:00:25Z</time></trkpt>
+      <trkpt lat="-36.826358" lon="-73.054631"><ele>15</ele><time>2026-12-04T15:00:26Z</time></trkpt>
+      <trkpt lat="-36.826238" lon="-73.054707"><ele>15</ele><time>2026-12-04T15:00:27Z</time></trkpt>
+      <trkpt lat="-36.826118" lon="-73.054784"><ele>15</ele><time>2026-12-04T15:00:28Z</time></trkpt>
+      <trkpt lat="-36.825998" lon="-73.054860"><ele>15</ele><time>2026-12-04T15:00:29Z</time></trkpt>
+      <trkpt lat="-36.825878" lon="-73.054937"><ele>15</ele><time>2026-12-04T15:00:30Z</time></trkpt>
+      <trkpt lat="-36.825758" lon="-73.055013"><ele>15</ele><time>2026-12-04T15:00:31Z</time></trkpt>
+      <trkpt lat="-36.825638" lon="-73.055090"><ele>15</ele><time>2026-12-04T15:00:32Z</time></trkpt>
+      <trkpt lat="-36.825517" lon="-73.055166"><ele>15</ele><time>2026-12-04T15:00:33Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
