@@ -422,10 +422,9 @@ def calibrar_ponderaciones(
             422, "La suma de ponderaciones debe ser exactamente 1.0 (RB-5)."
         )
 
-    correo_calibrador = (
-        (current_user or {}).get("correo")
-        or _PONDERACIONES_VIGENTES["modificado_por"]
-    )
+    correo_calibrador = (current_user or {}).get("correo") or _PONDERACIONES_VIGENTES[
+        "modificado_por"
+    ]
     fecha_calibracion = datetime.now(timezone.utc).isoformat()
 
     # La API pasa db; las llamadas directas de test pueden omitirlo.
@@ -728,13 +727,13 @@ def listar_eventos_auditoria(
         ],
     )
 
+
 @persistent
 def procesar_carga_vial(
     db: Session,
     payload: CargaDatosBatchRequest,
     current_user: Optional[dict] = None,
 ) -> CargaDatosResponse:
-    
     """Ingesta un lote validando territorio, período y duplicados."""
 
     total_procesados = len(payload.registros)
