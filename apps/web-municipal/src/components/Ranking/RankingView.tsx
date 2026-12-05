@@ -7,6 +7,7 @@ import { useRankingFilters } from "../../hooks/useRankingFilters";
 import { RankingFilters } from "../Filters/RankingFilters";
 import { Icon } from "../UI/Icon";
 import { QueryState } from "../UI/QueryState";
+import { RecalculationNotice } from "../Weights/RecalculationNotice";
 import { RankingErrorState } from "./RankingErrorState";
 import { RankingMetadata } from "./RankingMetadata";
 import { RankingTable } from "./RankingTable";
@@ -50,6 +51,7 @@ export function RankingView() {
       ) : (
         <>
           <RankingMetadata ranking={query.data} />
+          <RecalculationNotice version={query.data.configuracion_version} onRetry={query.refetch} refreshing={query.refreshing} />
           <section className="surface-card ranking-results" aria-labelledby="titulo-ranking">
             <div className="panel-header">
               <div><h2 id="titulo-ranking">{offset ? "Resultados comunales" : `Top ${limit} comunal`}</h2><p>{query.data.puntos.length} puntos con índice recibidos · máximo solicitado: {limit}{offset ? ` · desplazamiento solicitado: ${offset}` : ""}</p></div>

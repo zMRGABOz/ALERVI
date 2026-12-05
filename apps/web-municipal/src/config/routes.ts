@@ -7,6 +7,7 @@ export const routes = {
   summary: "/resumen",
   ranking: "/ranking",
   terreno: "/terreno",
+  weights: "/ponderaciones",
 } as const;
 
 export type PointNavigationContext = {
@@ -133,6 +134,7 @@ export function safeLoginReturnTo(value: string | undefined): string {
     const url = new URL(value, "https://alervi.local");
     if (url.origin !== "https://alervi.local") return routes.summary;
     if (url.pathname === routes.summary) return routes.summary;
+    if (url.pathname === routes.weights) return routes.weights;
     if (url.pathname === routes.ranking) return safeRankingReturnTo(value);
     const search: Record<string, string | undefined> = {};
     for (const name of ["punto", "vista", "volver", "periodo_origen", "version_origen"]) {

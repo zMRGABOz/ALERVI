@@ -6,6 +6,7 @@ import { usePointDetail } from "../../hooks/usePointDetail";
 import { useSession } from "../../hooks/useSession";
 import { QueryState } from "../UI/QueryState";
 import { RiskBadge } from "../UI/RiskBadge";
+import { RecalculationNotice } from "../Weights/RecalculationNotice";
 import { AnnualHistory } from "./AnnualHistory";
 import { formatDetailValue } from "./format";
 import { ScoringBreakdown } from "./ScoringBreakdown";
@@ -77,6 +78,7 @@ export function PointDetail({ id, context }: { id: number | null; context: Point
               <div><dt>Coordenadas informadas (latitud, longitud)</dt><dd>{query.data.latitud !== null && query.data.longitud !== null ? `${query.data.latitud}, ${query.data.longitud}` : "No informadas"}</dd></div>
             </dl>
           </section>
+          <RecalculationNotice version={query.data.configuracion_pesos_version} weights={query.data.desglose_scoring} onRetry={query.refetch} refreshing={query.refreshing} />
           <section className="surface-card point-inspection-entry" aria-labelledby="titulo-fichas-punto">
             <div>
               <h2 id="titulo-fichas-punto">Fichas de terreno</h2>
