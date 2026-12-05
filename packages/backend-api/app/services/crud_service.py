@@ -1,12 +1,14 @@
 """Operaciones municipales respaldadas por PostgreSQL y almacenamiento de fotografías."""
 
 import logging
+import math
 import threading
 from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional, Tuple
 
 from fastapi import HTTPException
 from sqlalchemy import desc, func
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -19,11 +21,13 @@ from app.core.security import (
     verify_password,
 )
 from app.models.db_models import (
+    Comuna,
     EventoAuditoria,
     FactorRiesgo,
     FichaInspeccion,
     Fotografia,
     PuntoCritico,
+    Registro,
     Usuario,
 )
 from app.schemas.api_models import (
@@ -43,6 +47,7 @@ from app.schemas.api_models import (
     PonderacionesScoringDto,
     PonderacionesUpdateRequest,
     PuntoInspeccionesResumen,
+    RegistroRechazadoDetalle,
     ResumenInspeccionesResponse,
     UsuarioCreateRequest,
     UsuarioListResponse,
@@ -259,7 +264,11 @@ def listar_usuarios(
 
 
 @persistent
-def crear_usuario(db: Session, payload: UsuarioCreateRequest) -> UsuarioResponse:
+def crear_usuario(
+    db: Session,
+    payload: UsuarioCreateRequest,
+    current_user: Optional[dict] = None,
+) -> UsuarioResponse:
     if not payload.clave:
         raise HTTPException(422, "Se requiere una contraseña para la nueva cuenta.")
     user = Usuario(
@@ -269,6 +278,14 @@ def crear_usuario(db: Session, payload: UsuarioCreateRequest) -> UsuarioResponse
         activo=True,
     )
     db.add(user)
+    db.flush()
+    _add_event(
+        db,
+        "usuario_crear",
+        (current_user or {}).get("id_usuario"),
+        "usuario",
+        user.id_usuario,
+    )
     db.commit()
     db.refresh(user)
     invalidate_user_cache(user.id_usuario)
@@ -283,7 +300,10 @@ def obtener_usuario_por_id(db: Session, id_usuario: int) -> Optional[UsuarioResp
 
 @persistent
 def actualizar_usuario(
-    db: Session, id_usuario: int, payload: UsuarioUpdateRequest
+    db: Session,
+    id_usuario: int,
+    payload: UsuarioUpdateRequest,
+    current_user: Optional[dict] = None,
 ) -> Optional[UsuarioResponse]:
     user = db.query(Usuario).filter(Usuario.id_usuario == id_usuario).first()
     if not user:
@@ -292,6 +312,15 @@ def actualizar_usuario(
         user.rol = payload.rol
     if payload.activo is not None:
         user.activo = payload.activo
+    if payload.clave_nueva:
+        user.hash_clave = get_password_hash(payload.clave_nueva)
+    _add_event(
+        db,
+        "usuario_editar",
+        (current_user or {}).get("id_usuario"),
+        "usuario",
+        user.id_usuario,
+    )
     db.commit()
     invalidate_user_cache(id_usuario)
     db.refresh(user)
@@ -319,12 +348,22 @@ def listar_factores_riesgo(
 
 @persistent
 def crear_factor_riesgo(
-    db: Session, payload: FactorRiesgoCreateRequest
+    db: Session,
+    payload: FactorRiesgoCreateRequest,
+    current_user: Optional[dict] = None,
 ) -> FactorRiesgoDto:
     factor = FactorRiesgo(
         nombre=payload.nombre.strip(), descripcion=payload.descripcion, activo=True
     )
     db.add(factor)
+    db.flush()
+    _add_event(
+        db,
+        "factor_crear",
+        (current_user or {}).get("id_usuario"),
+        "factor_riesgo",
+        factor.id_factor,
+    )
     db.commit()
     db.refresh(factor)
     return _factor_response(factor)
@@ -332,7 +371,10 @@ def crear_factor_riesgo(
 
 @persistent
 def actualizar_factor_riesgo(
-    db: Session, id_factor: int, payload: FactorRiesgoUpdateRequest
+    db: Session,
+    id_factor: int,
+    payload: FactorRiesgoUpdateRequest,
+    current_user: Optional[dict] = None,
 ) -> Optional[FactorRiesgoDto]:
     factor = db.query(FactorRiesgo).filter(FactorRiesgo.id_factor == id_factor).first()
     if not factor:
@@ -343,6 +385,13 @@ def actualizar_factor_riesgo(
         factor.descripcion = payload.descripcion
     if payload.activo is not None:
         factor.activo = payload.activo
+    _add_event(
+        db,
+        "factor_editar",
+        (current_user or {}).get("id_usuario"),
+        "factor_riesgo",
+        factor.id_factor,
+    )
     db.commit()
     db.refresh(factor)
     return _factor_response(factor)
@@ -358,6 +407,9 @@ def obtener_ponderaciones() -> PonderacionesScoringDto:
 
 def calibrar_ponderaciones(
     payload: PonderacionesUpdateRequest,
+    *,
+    db: Optional[Session] = None,
+    current_user: Optional[dict] = None,
 ) -> PonderacionesScoringDto:
     suma = (
         payload.w_severidad
@@ -369,13 +421,31 @@ def calibrar_ponderaciones(
         raise HTTPException(
             422, "La suma de ponderaciones debe ser exactamente 1.0 (RB-5)."
         )
+
+    correo_calibrador = (current_user or {}).get("correo") or _PONDERACIONES_VIGENTES[
+        "modificado_por"
+    ]
+    fecha_calibracion = datetime.now(timezone.utc).isoformat()
+
+    # La API pasa db; las llamadas directas de test pueden omitirlo.
+    if db is not None:
+        _add_event(
+            db,
+            "ponderaciones_calibrar",
+            (current_user or {}).get("id_usuario"),
+            None,
+            None,
+        )
+        db.commit()
+
     _PONDERACIONES_VIGENTES.update(
         w_severidad=payload.w_severidad,
         w_frecuencia=payload.w_frecuencia,
         w_tendencia=payload.w_tendencia,
         w_contexto=payload.w_contexto,
         version="v1.1-calibrada-2026",
-        fecha_calibracion=datetime.now(timezone.utc).isoformat(),
+        fecha_calibracion=fecha_calibracion,
+        modificado_por=correo_calibrador,
         descripcion_cambio=payload.descripcion_cambio or "Calibración actualizada.",
     )
     return obtener_ponderaciones()
@@ -658,11 +728,136 @@ def listar_eventos_auditoria(
     )
 
 
+@persistent
 def procesar_carga_vial(
-    db: Session, payload: CargaDatosBatchRequest
+    db: Session,
+    payload: CargaDatosBatchRequest,
+    current_user: Optional[dict] = None,
 ) -> CargaDatosResponse:
-    # La importación efectiva se realiza con packages/db/ingest, no con resultados prefijados.
-    raise HTTPException(
-        501,
-        "La carga HTTP no está implementada. Utilice los cargadores de packages/db/ingest.",
+    """Ingesta un lote validando territorio, período y duplicados."""
+
+    total_procesados = len(payload.registros)
+    aceptados = 0
+    rechazados = 0
+    duplicados = 0
+    detalles_rechazo: List[RegistroRechazadoDetalle] = []
+    ids_puntos: dict = {}
+
+    for indice, registro in enumerate(payload.registros, start=1):
+        etiqueta = f"Fila {indice}"
+        if registro.id_origen:
+            etiqueta = f"{etiqueta} / ID {registro.id_origen}"
+
+        try:
+            longitud = float(registro.longitud)
+            latitud = float(registro.latitud)
+        except (TypeError, ValueError):
+            rechazados += 1
+            detalles_rechazo.append(
+                RegistroRechazadoDetalle(
+                    fila_o_id=etiqueta,
+                    motivo="Coordenadas inválidas o no numéricas (RB-3).",
+                )
+            )
+            continue
+
+        if not (math.isfinite(longitud) and math.isfinite(latitud)):
+            rechazados += 1
+            detalles_rechazo.append(
+                RegistroRechazadoDetalle(
+                    fila_o_id=etiqueta,
+                    motivo="Coordenadas no finitas (RB-3).",
+                )
+            )
+            continue
+
+        longitud = round(longitud, 6)
+        latitud = round(latitud, 6)
+        punto = func.ST_SetSRID(func.ST_MakePoint(longitud, latitud), 4326)
+
+        dentro_concepcion = (
+            db.query(func.ST_Within(punto, Comuna.geometry))
+            .filter(Comuna.nombre.ilike("%Concepc%"))
+            .scalar()
+        )
+        if not dentro_concepcion:
+            rechazados += 1
+            detalles_rechazo.append(
+                RegistroRechazadoDetalle(
+                    fila_o_id=etiqueta,
+                    motivo=(
+                        "Coordenadas fuera del polígono territorial de "
+                        "Concepción (RB-1)."
+                    ),
+                )
+            )
+            continue
+
+        clave_punto = (longitud, latitud)
+        id_punto = ids_puntos.get(clave_punto)
+        if id_punto is None:
+            id_punto = db.execute(
+                pg_insert(PuntoCritico)
+                .values(geometry=punto)
+                .on_conflict_do_update(
+                    index_elements=[PuntoCritico.geometry],
+                    set_={"geometry": punto},
+                )
+                .returning(PuntoCritico.id_punto)
+            ).scalar_one()
+            ids_puntos[clave_punto] = id_punto
+
+        insertado = db.execute(
+            pg_insert(Registro)
+            .values(
+                id_punto=id_punto,
+                anio=payload.anio,
+                cantidad_siniestros=registro.cantidad_siniestros,
+                fallecidos=registro.fallecidos,
+                graves=registro.graves,
+                menos_graves=registro.menos_graves,
+                leves=registro.leves,
+            )
+            .on_conflict_do_nothing(index_elements=["id_punto", "anio"])
+            .returning(Registro.id_punto)
+        ).scalar_one_or_none()
+
+        if insertado is None:
+            duplicados += 1
+        else:
+            aceptados += 1
+
+    evento = _add_event(
+        db,
+        "ingesta_conaset",
+        (current_user or {}).get("id_usuario"),
+        None,
+        None,
+    )
+    db.flush()
+    id_carga = evento.id_evento
+    fecha_carga = evento.fecha_hora.isoformat()
+    db.commit()
+
+    # El lote debe reflejarse de inmediato en ranking y mapa.
+    from app.services import spatial_service
+
+    spatial_service.limpiar_cache_entorno()
+
+    estado = (
+        "COMPLETADA"
+        if rechazados == 0 and duplicados == 0
+        else "COMPLETADA_CON_ADVERTENCIAS"
+    )
+    return CargaDatosResponse(
+        id_carga=id_carga,
+        fuente=payload.fuente,
+        anio=payload.anio,
+        total_procesados=total_procesados,
+        aceptados=aceptados,
+        rechazados=rechazados,
+        duplicados=duplicados,
+        estado=estado,
+        fecha_carga=fecha_carga,
+        detalles_rechazo=detalles_rechazo,
     )
