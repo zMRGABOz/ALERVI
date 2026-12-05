@@ -6,14 +6,14 @@ test.describe("Mapa público sin autenticación (PA-02, RF-2, TC-05)", () => {
   }) => {
     await page.goto("/mapa");
 
+    await expect(page).toHaveURL(/\/mapa$/);
     await expect(
       page.getByRole("heading", { level: 1, name: /Mapa público de puntos críticos/i }),
     ).toBeVisible();
     await expect(page.getByText("Acceso público", { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Espacio municipal" })).toHaveAttribute(
-      "href",
-      /^\/login/,
-    );
+    await expect(
+      page.getByText(/Consulta abierta, sin necesidad de cuenta/i),
+    ).toBeVisible();
 
     // No debe exponer acciones ni formularios internos de inspección municipal
     await expect(page.getByRole("button", { name: "Nueva inspección" })).toHaveCount(0);
