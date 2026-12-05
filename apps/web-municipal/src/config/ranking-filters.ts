@@ -13,7 +13,18 @@ export type RankingFiltersValue = { limit: TopLimit } & (
   | { mode: "rango"; startYear: number; endYear: number }
 );
 
-const FILTER_PARAMS = ["anio", "periodo_inicio", "periodo_fin", "limit", "offset", "comuna"] as const;
+export const periodParams = ["anio", "periodo_inicio", "periodo_fin"] as const;
+// El contrato del detalle admite estos parámetros; su operación generada aún no los incluye.
+type PeriodParams = Pick<RankingQuery, (typeof periodParams)[number]>;
+export type PeriodQuery =
+  | (Required<Pick<PeriodParams, "anio">> & { periodo_inicio?: never; periodo_fin?: never })
+  | (Required<Omit<PeriodParams, "anio">> & { anio?: never });
+
+const FILTER_PARAMS = [...periodParams, "limit", "offset", "comuna"] as const;
+
+export function pickPeriodQuery({ anio, periodo_inicio, periodo_fin }: PeriodQuery): PeriodQuery {
+  return anio !== undefined ? { anio } : { periodo_inicio, periodo_fin };
+}
 
 export function rankingFilterKey(search: URLSearchParams): string {
   const filters = new URLSearchParams();
@@ -71,7 +82,7 @@ export function validateRankingFilterFields(fields: RankingFilterFields, coverag
   return { value, errors };
 }
 
-function toRankingQuery(filters: RankingFiltersValue, offset = 0): RankingQuery {
+function toRankingQuery(filters: RankingFiltersValue, offset = 0): RankingQuery & PeriodQuery {
   return {
     comuna: initialRankingQuery.comuna,
     limit: filters.limit,

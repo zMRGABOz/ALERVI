@@ -8,7 +8,7 @@ export function AnnualHistory({ rows }: { rows: readonly AnnualRecord[] | null }
       <div className="panel-header"><div><h2 id="titulo-historico">Histórico anual informado</h2><p>Registros recibidos para este punto</p></div></div>
       {rows?.length ? (
         <>
-          <p className="detail-table-help" id="ayuda-historico">Se muestran únicamente los años recibidos. Un año ausente no equivale a cero siniestros y esta serie no confirma el período utilizado para calcular el IP.</p>
+          <p className="detail-table-help" id="ayuda-historico">Se muestran únicamente los años recibidos. Un año ausente no equivale a cero siniestros.</p>
           <div className="detail-table-scroll" role="region" aria-label="Tabla de antecedentes anuales" aria-describedby="ayuda-historico" tabIndex={0}>
             <table className="detail-table annual-history-table">
               <caption className="sr-only">Conteos anuales informados por el servicio, ordenados por año. No se completan años ausentes.</caption>

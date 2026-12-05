@@ -14,14 +14,15 @@ const publicQueries = new Map<string, CachedQuery<unknown>>();
 const privateQueries = new WeakMap<Session, Map<string, CachedQuery<unknown>>>();
 const MAX_INACTIVE_QUERIES = 100;
 
-function queryPrefix(name: string) {
-  return `${env.apiMode}:${env.apiBaseUrl}|${name}|`;
+function queryPrefix(name: string, partition?: number) {
+  const group = `${env.apiMode}:${env.apiBaseUrl}|${name}|`;
+  return partition === undefined ? group : `${group}${partition}|`;
 }
 
-export function queryKey(name: string, parameters: object = {}): string {
+export function queryKey(name: string, parameters: object = {}, partition?: number): string {
   const entries = Object.entries(parameters).filter(([, value]) => value !== undefined && value !== null)
     .sort(([left], [right]) => left.localeCompare(right));
-  return `${queryPrefix(name)}${JSON.stringify(entries)}`;
+  return `${queryPrefix(name, partition)}${JSON.stringify(entries)}`;
 }
 
 function cancelled() {
@@ -138,15 +139,16 @@ export function getCachedQuery<T>(key: string, session?: Session): CachedQuery<T
   return query as CachedQuery<T>;
 }
 
-export function invalidateQueryGroup(name: string, session?: Session) {
-  const prefix = queryPrefix(name);
+export function invalidateQueryGroup(name: string, session?: Session, partition?: number) {
+  const prefix = queryPrefix(name, partition);
   scope(session)?.forEach((query, key) => { if (key.startsWith(prefix)) query.invalidate(); });
 }
 
 export function invalidateInspectionQueries(session: Session, idPunto?: number) {
   invalidateQueryGroup("inspection-summary", session);
   invalidateQueryGroup("ranking", session);
-  for (const name of ["point-detail", "inspection-context", "inspection-history"]) {
+  invalidateQueryGroup("point-detail", session, idPunto);
+  for (const name of ["inspection-context", "inspection-history"]) {
     if (idPunto === undefined) invalidateQueryGroup(name, session);
     else getCachedQuery(queryKey(name, { id: idPunto }), session).invalidate();
   }

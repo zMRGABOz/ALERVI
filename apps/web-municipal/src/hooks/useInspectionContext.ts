@@ -19,7 +19,7 @@ export function useInspectionContext(id: number | null) {
   const refreshCatalog = catalog.refetch;
   const refetch = useCallback(() => {
     if (!session || id === null) return;
-    getCachedQuery(queryKey("point-detail", { id }), session).invalidate();
+    invalidateQueryGroup("point-detail", session, id);
     getCachedQuery(queryKey("inspection-history", { id }), session).invalidate();
     refreshPoint();
   }, [id, session, refreshPoint]);

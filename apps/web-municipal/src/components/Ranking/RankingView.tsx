@@ -1,6 +1,7 @@
 "use client";
 
 import { initialRankingQuery } from "../../config/ranking";
+import { pickPeriodQuery } from "../../config/ranking-filters";
 import { inspectionHref, pointDetailHref, publicMapHref, routes, safeRankingReturnTo } from "../../config/routes";
 import { useRanking } from "../../hooks/useRanking";
 import { useRankingFilters } from "../../hooks/useRankingFilters";
@@ -26,6 +27,7 @@ export function RankingView() {
       returnTo,
       rankingPeriod: query.data?.periodo,
       rankingVersion: query.data?.configuracion_version,
+      period: filters.query ? pickPeriodQuery(filters.query) : undefined,
     });
   }
 
