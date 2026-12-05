@@ -79,6 +79,12 @@ paths:
       responses:
         '200':
           description: Servicio disponible y respondiendo.
+          headers:
+            X-Correlation-ID:
+              description: Identificador de correlación inyectado por el middleware de observabilidad (RNF-M-3).
+              schema:
+                type: string
+                example: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
           content:
             application/json:
               schema:
@@ -89,6 +95,44 @@ paths:
                 version: "1.0.0"
         '503':
           description: Servicio en mantenimiento o sin conexión a la base de datos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/metrics:
+    get:
+      tags:
+        - Operaciones y Salud
+      summary: Consultar métricas operacionales de latencia, tráfico y errores
+      description: |
+        Expone contadores agregados de solicitudes, códigos de estado, errores (4xx/5xx) y percentiles de latencia
+        (`p50`, `p95`, `p99`) globales y por operación canónica (RNF-M-3, RNF-R-1).
+        Garantiza cero exposición de credenciales, tokens, cuerpos de petición o coordenadas GPS (RNF-S-8).
+        Acceso restringido exclusivamente al rol Administrador (RNF-S-2).
+      operationId: getObservabilityMetrics
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Métricas operacionales obtenidas exitosamente.
+          headers:
+            X-Correlation-ID:
+              description: Identificador de correlación de la solicitud (RNF-M-3).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObservabilityMetricsResponse'
+        '401':
+          description: No autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Permisos insuficientes (exclusivo Administrador).
           content:
             application/json:
               schema:
@@ -2661,3 +2705,125 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EventoAuditoriaResponse'
+
+    # ------------------------------------------------------------------------
+    # OBSERVABILIDAD Y MÉTRICAS (RNF-M-3, RNF-R-1, RNF-S-8)
+    # ------------------------------------------------------------------------
+    LatencyMetricsDto:
+      type: object
+      required:
+        - count
+        - min_ms
+        - max_ms
+        - avg_ms
+        - p50_ms
+        - p95_ms
+        - p99_ms
+      properties:
+        count:
+          type: integer
+          minimum: 0
+          example: 120
+        min_ms:
+          type: number
+          minimum: 0.0
+          example: 0.85
+        max_ms:
+          type: number
+          minimum: 0.0
+          example: 42.3
+        avg_ms:
+          type: number
+          minimum: 0.0
+          example: 4.12
+        p50_ms:
+          type: number
+          minimum: 0.0
+          example: 3.1
+        p95_ms:
+          type: number
+          minimum: 0.0
+          example: 11.4
+        p99_ms:
+          type: number
+          minimum: 0.0
+          example: 25.8
+
+    OperationMetricsDto:
+      type: object
+      required:
+        - requests_total
+        - errors_total
+        - client_errors_4xx
+        - server_errors_5xx
+        - latency_ms
+      properties:
+        requests_total:
+          type: integer
+          minimum: 0
+          example: 45
+        errors_total:
+          type: integer
+          minimum: 0
+          example: 2
+        client_errors_4xx:
+          type: integer
+          minimum: 0
+          example: 2
+        server_errors_5xx:
+          type: integer
+          minimum: 0
+          example: 0
+        latency_ms:
+          $ref: '#/components/schemas/LatencyMetricsDto'
+
+    ObservabilityMetricsResponse:
+      type: object
+      required:
+        - component
+        - generated_at
+        - requests_total
+        - errors_total
+        - client_errors_4xx
+        - server_errors_5xx
+        - status_codes
+        - latency_ms
+        - operations
+      properties:
+        component:
+          type: string
+          example: "alervi-backend-api"
+        generated_at:
+          type: string
+          format: date-time
+          example: "2026-12-02T13:30:00Z"
+        requests_total:
+          type: integer
+          minimum: 0
+          example: 120
+        errors_total:
+          type: integer
+          minimum: 0
+          example: 3
+        client_errors_4xx:
+          type: integer
+          minimum: 0
+          example: 2
+        server_errors_5xx:
+          type: integer
+          minimum: 0
+          example: 1
+        status_codes:
+          type: object
+          additionalProperties:
+            type: integer
+          example:
+            "200": 117
+            "401": 2
+            "500": 1
+        latency_ms:
+          $ref: '#/components/schemas/LatencyMetricsDto'
+        operations:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/OperationMetricsDto'

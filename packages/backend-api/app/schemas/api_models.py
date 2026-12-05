@@ -17,7 +17,7 @@ endpoints del sistema ALERVI:
 """
 
 from datetime import date
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -542,3 +542,38 @@ class EventoAuditoriaResponse(BaseModel):
 class AuditoriaListResponse(BaseModel):
     total: int = Field(..., example=320)
     eventos: List[EventoAuditoriaResponse]
+
+
+# ============================================================================
+# 11. OBSERVABILIDAD Y MÉTRICAS (RNF-M-3, RNF-R-1, RNF-S-8)
+# ============================================================================
+class LatencyMetricsDto(BaseModel):
+    count: int = Field(..., ge=0, example=120)
+    min_ms: float = Field(..., ge=0.0, example=0.85)
+    max_ms: float = Field(..., ge=0.0, example=42.3)
+    avg_ms: float = Field(..., ge=0.0, example=4.12)
+    p50_ms: float = Field(..., ge=0.0, example=3.1)
+    p95_ms: float = Field(..., ge=0.0, example=11.4)
+    p99_ms: float = Field(..., ge=0.0, example=25.8)
+
+
+class OperationMetricsDto(BaseModel):
+    requests_total: int = Field(..., ge=0, example=45)
+    errors_total: int = Field(..., ge=0, example=2)
+    client_errors_4xx: int = Field(..., ge=0, example=2)
+    server_errors_5xx: int = Field(..., ge=0, example=0)
+    latency_ms: LatencyMetricsDto
+
+
+class ObservabilityMetricsResponse(BaseModel):
+    component: str = Field(default="alervi-backend-api", example="alervi-backend-api")
+    generated_at: str = Field(..., example="2026-12-02T13:30:00Z")
+    requests_total: int = Field(..., ge=0, example=120)
+    errors_total: int = Field(..., ge=0, example=3)
+    client_errors_4xx: int = Field(..., ge=0, example=2)
+    server_errors_5xx: int = Field(..., ge=0, example=1)
+    status_codes: Dict[str, int] = Field(
+        default_factory=dict, example={"200": 117, "401": 2, "500": 1}
+    )
+    latency_ms: LatencyMetricsDto
+    operations: Dict[str, OperationMetricsDto] = Field(default_factory=dict)
