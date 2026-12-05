@@ -921,7 +921,7 @@ def test_crud_fichas_y_fotografias(db_session, inspector_user, jpeg_photo):
 
 
 def test_crud_auditoria_y_carga_vial(db_session):
-    """Audita en PostgreSQL y rechaza la ingesta HTTP pendiente de implementar."""
+    """Audita en PostgreSQL, procesa la carga vial batch y valida ponderaciones_calibrar."""
     event = crud_service.registrar_evento_auditoria(
         db_session,
         accion="login_ok",
@@ -937,11 +937,11 @@ def test_crud_auditoria_y_carga_vial(db_session):
     assert auditoria.eventos[0].id_evento == event.id_evento
     assert auditoria.eventos[0].accion == "login_ok"
 
-    # Procesar carga vial
+    # Procesar carga vial válida (año 2023 no existe en fixtures.sql para punto 101)
     batch = CargaDatosBatchRequest(
         fuente="CONASET_ARCGIS",
-        anio=2024,
-        descripcion="CONASET 2024",
+        anio=2023,
+        descripcion="CONASET 2023",
         registros=[
             RegistroSiniestroIngesta(
                 latitud=-36.8271,
@@ -954,10 +954,43 @@ def test_crud_auditoria_y_carga_vial(db_session):
             )
         ],
     )
-    for session in (db_session, None):
-        with pytest.raises(HTTPException) as error:
-            crud_service.procesar_carga_vial(session, batch)
-        assert error.value.status_code == 501
+    res_carga = crud_service.procesar_carga_vial(
+        db_session, batch, current_user={"id_usuario": 1}
+    )
+    assert res_carga.aceptados == 1
+    assert res_carga.rechazados == 0
+    assert res_carga.duplicados == 0
+    assert res_carga.estado == "COMPLETADA"
+    assert (
+        crud_service.listar_eventos_auditoria(
+            db_session, accion="ingesta_conaset"
+        ).total
+        >= 1
+    )
+
+    # Calibración de ponderaciones con sesión BD registra ponderaciones_calibrar
+    crud_service.calibrar_ponderaciones(
+        PonderacionesUpdateRequest(
+            w_severidad=0.40,
+            w_frecuencia=0.20,
+            w_tendencia=0.20,
+            w_contexto=0.20,
+            descripcion_cambio="Ajuste auditado",
+        ),
+        db=db_session,
+        current_user={"id_usuario": 1, "correo": "admin@alervi.test"},
+    )
+    assert (
+        crud_service.listar_eventos_auditoria(
+            db_session, accion="ponderaciones_calibrar"
+        ).total
+        >= 1
+    )
+
+    # Sin sesión BD activa, @persistent responde 503
+    with pytest.raises(HTTPException) as error:
+        crud_service.procesar_carga_vial(None, batch)
+    assert error.value.status_code == 503
 
 
 def test_login_attempt_tracker_unit():

@@ -113,10 +113,10 @@ def test_usuarios_crud(client: TestClient, admin_auth_headers: dict):
 
 
 def test_cargas_batch(client: TestClient, admin_auth_headers: dict):
-    """La ingesta HTTP no implementada informa 501 con instrucciones de carga."""
+    """Verifica ingesta batch HTTP (POST /api/v1/cargas) y su evento de auditoría."""
     payload = {
         "fuente": "CONASET_ARCGIS",
-        "anio": 2024,
+        "anio": 2023,
         "descripcion": "Lote pruebas",
         "registros": [
             {
@@ -127,8 +127,18 @@ def test_cargas_batch(client: TestClient, admin_auth_headers: dict):
         ],
     }
     response = client.post("/api/v1/cargas", json=payload, headers=admin_auth_headers)
-    assert response.status_code == 501
-    assert "packages/db/ingest" in response.json()["detail"]
+    assert response.status_code == 201
+    data = response.json()
+    assert data["aceptados"] == 1
+    assert data["duplicados"] == 0
+    assert data["rechazados"] == 0
+    assert data["estado"] == "COMPLETADA"
+
+    res_aud = client.get(
+        "/api/v1/auditoria?accion=ingesta_conaset", headers=admin_auth_headers
+    )
+    assert res_aud.status_code == 200
+    assert res_aud.json()["total"] >= 1
 
 
 def test_publico_riesgo_geojson(client: TestClient):
