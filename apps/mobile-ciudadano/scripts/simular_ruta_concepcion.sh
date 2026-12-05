@@ -71,7 +71,7 @@ case "${MODO}" in
         echo "================================================================="
         echo "ALERVI Demo GPS (OP-1) - Emulador ${EMULADOR_SERIAL}"
         echo "Calzada real Concepcion (Lincoyan NNO, ~54 km/h, rumbo ${RUMBO_NNO} deg)"
-        echo "Objetivo 1: Punto #101 (ALTO, sector Lincoyan / Freire)"
+        echo "Objetivo 1: Punto #524 (ALTO, sector Lincoyan / Barros Arana)"
         echo "Objetivo 2: Punto #457 (CRITICO, sector Lincoyan Norte)"
         echo "Archivo GPX equivalente: ${GPX_FILE}"
         echo "================================================================="
@@ -98,7 +98,7 @@ case "${MODO}" in
         echo "Recorrido demo finalizado (vehiculo detenido en 0.0 m/s)."
         ;;
     --congestion)
-        echo "Simulando congestion vehicular sobre la calzada cerca de #101 (0.5 m/s)..."
+        echo "Simulando congestion vehicular sobre la calzada Lincoyan (0.5 m/s)..."
         for ((i=0; i<8; i++)); do
             LAT=$(python3 -c "print(f'{-36.828500 + ${i} * 0.0000040:.6f}')")
             LON=$(python3 -c "print(f'{-73.053260 - ${i} * 0.0000025:.6f}')")
