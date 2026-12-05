@@ -11,6 +11,7 @@ on:
       - 'packages/backend-api/**'
       - 'packages/db/migrations/**'
       - 'packages/db/seeds/**'
+      - 'packages/db/ingest/**'
       - 'docker-compose.yml'
       - '.github/workflows/ci-e2e.yml'
   pull_request:
@@ -23,6 +24,7 @@ on:
       - 'packages/backend-api/**'
       - 'packages/db/migrations/**'
       - 'packages/db/seeds/**'
+      - 'packages/db/ingest/**'
       - 'docker-compose.yml'
       - '.github/workflows/ci-e2e.yml'
 
