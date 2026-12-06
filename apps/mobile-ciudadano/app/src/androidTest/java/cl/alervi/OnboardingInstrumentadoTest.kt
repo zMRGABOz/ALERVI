@@ -77,9 +77,55 @@ class OnboardingInstrumentadoTest : PruebaInstrumentadaBase() {
         )
     }
 
-    private fun esperarTexto(id: Int) {
+    @Test
+    fun preferenciasYAtenuacion_reinicioSesionYAtenuadoFuncionanEnUi() {
+        Prueba.otorgarPermisos()
+        lanzarConConsentimiento()
+        esperarMostrado(R.string.mapa_monitoreo_activo)
+        assertTrue("El FGS debe publicar monitoreo activo", esperarServicioActivo())
+        assertTrue("RB-14: registrar punto 101 en sesion", gestorSesion.registrarAdvertido(101))
+
+        // Ir a Ajustes, activar "Atenuar puntos ya advertidos" y comprobar leyenda en Mapa.
+        composeRule.onNodeWithText(texto(R.string.barra_pestana_ajustes)).performClick()
+        esperarTexto(R.string.configuracion_atenuar_advertidos_titulo)
+        composeRule
+            .onNodeWithText(texto(R.string.configuracion_atenuar_advertidos_titulo))
+            .performScrollTo()
+            .performClick()
+
+        composeRule.onNodeWithText(texto(R.string.barra_pestana_mapa)).performClick()
+        esperarMostrado(R.string.mapa_leyenda_advertido)
+
+        // Volver a Ajustes, verificar conteo en RAM y reiniciar puntos advertidos sin perder sesion.
+        composeRule.onNodeWithText(texto(R.string.barra_pestana_ajustes)).performClick()
+        val textoUnAdvertido =
+            contexto.resources.getQuantityString(
+                R.plurals.configuracion_sesion_advertidos_conteo,
+                1,
+                1,
+            )
+        esperarTextoLiteral(textoUnAdvertido)
+        composeRule
+            .onNodeWithText(texto(R.string.configuracion_reiniciar_sesion_boton))
+            .performScrollTo()
+            .performClick()
+
+        esperarTexto(R.string.configuracion_sesion_advertidos_ninguno)
+        assertTrue("RB-14: los advertidos deben quedar vacios", gestorSesion.advertidos().isEmpty())
+        assertNotNull("La sesion y consentimiento siguen activos", gestorSesion.sesion.value)
+
+        // Restaurar el switch de atenuacion apagado para aislar el DataStore de prueba.
+        composeRule
+            .onNodeWithText(texto(R.string.configuracion_atenuar_advertidos_titulo))
+            .performScrollTo()
+            .performClick()
+    }
+
+    private fun esperarTexto(id: Int) = esperarTextoLiteral(texto(id))
+
+    private fun esperarTextoLiteral(valor: String) {
         composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithText(texto(id)).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(valor).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

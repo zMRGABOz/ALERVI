@@ -134,6 +134,9 @@ private const val COLOR_MEDIO = "#DDAA11"
 
 private const val COLOR_BAJO = "#0369A1"
 
+/** Gris pizarra atenuado para puntos ya advertidos en la sesión activa (nunca verde, RB-6). */
+private const val COLOR_ADVERTIDO = "#6B7280"
+
 // ---------------------------------------------------------------------------
 // "Mi ubicación" (brecha #3) y márgenes de controles nativos (bugs #1/#2)
 // ---------------------------------------------------------------------------
@@ -232,14 +235,24 @@ internal fun NivelRiesgo.colorHexRiesgo(): String =
         NivelRiesgo.BAJO -> COLOR_BAJO
     }
 
-/** Construye la colección GeoJSON de los puntos críticos con color por nivel. */
-private fun construirColeccion(puntos: List<PuntoCritico>): FeatureCollection =
+/** Construye la colección GeoJSON de los puntos críticos con color por nivel o atenuado en gris. */
+private fun construirColeccion(
+    puntos: List<PuntoCritico>,
+    puntosAdvertidos: Set<Int> = emptySet(),
+    atenuarPuntosAdvertidos: Boolean = false,
+): FeatureCollection =
     FeatureCollection.fromFeatures(
         puntos.map { punto ->
+            val colorHex =
+                if (atenuarPuntosAdvertidos && punto.idPunto in puntosAdvertidos) {
+                    COLOR_ADVERTIDO
+                } else {
+                    punto.nivelRiesgo.colorHexRiesgo()
+                }
             val propiedades =
                 JsonObject().apply {
                     addProperty("id_punto", punto.idPunto)
-                    addProperty("color", punto.nivelRiesgo.colorHexRiesgo())
+                    addProperty("color", colorHex)
                     addProperty("nombre", punto.nombreInterseccion)
                 }
             Feature.fromGeometry(
@@ -567,6 +580,8 @@ fun MapaAlervi(
     permisoUbicacionConcedido: Boolean = false,
     margenSuperiorControles: Dp = MARGEN_SUPERIOR_CONTROLES_DP,
     margenInferiorControles: Dp = 0.dp,
+    puntosAdvertidos: Set<Int> = emptySet(),
+    atenuarPuntosAdvertidos: Boolean = false,
 ) {
     val contexto = LocalContext.current
     // Idempotente: MapLibre.getInstance debe ejecutarse antes de crear MapView
@@ -581,7 +596,14 @@ fun MapaAlervi(
     val margenInferiorPx = (margenInferiorControles.value * densidad).toInt()
 
     val accionSeleccion = rememberUpdatedState(onPuntoSeleccionado)
-    val coleccionInicial = remember { construirColeccion(puntos) }
+    val coleccionInicial =
+        remember {
+            construirColeccion(
+                puntos = puntos,
+                puntosAdvertidos = puntosAdvertidos,
+                atenuarPuntosAdvertidos = atenuarPuntosAdvertidos,
+            )
+        }
     val controlador = remember { ControladorMapaPuntos(GeoJsonSource(FUENTE_PUNTOS, coleccionInicial)) }
     val controlUbicacion = remember { ControlUbicacionMapa() }
     var mapaListo by remember { mutableStateOf(false) }
@@ -682,9 +704,14 @@ fun MapaAlervi(
         }
     }
 
-    // Actualización de los marcadores sin recrear el mapa (RF-2).
-    LaunchedEffect(puntos) {
-        controlador.coleccion = construirColeccion(puntos)
+    // Actualización de los marcadores y colores sin recrear el mapa (RF-2).
+    LaunchedEffect(puntos, puntosAdvertidos, atenuarPuntosAdvertidos) {
+        controlador.coleccion =
+            construirColeccion(
+                puntos = puntos,
+                puntosAdvertidos = puntosAdvertidos,
+                atenuarPuntosAdvertidos = atenuarPuntosAdvertidos,
+            )
         controlador.publicarPuntos()
     }
 

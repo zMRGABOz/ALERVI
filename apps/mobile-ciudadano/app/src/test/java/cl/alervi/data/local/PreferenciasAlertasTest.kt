@@ -28,18 +28,24 @@ class PreferenciasAlertasTest {
     }
 
     @Test
-    fun `valor por defecto es CRITICO_Y_ALTO y persiste cambios de umbral`() = runTest {
+    fun `valor por defecto es CRITICO_Y_ALTO y persiste cambios de umbral y atenuacion`() = runTest {
         val dir = Files.createTempDirectory("prefs-alervi").toFile()
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
         val prefs = crearPreferencias(dir, scope)
 
         assertEquals(UmbralAlertaSeveridad.CRITICO_Y_ALTO, prefs.umbralActual())
+        assertFalse(prefs.atenuarAdvertidosActual())
 
         prefs.actualizarUmbral(UmbralAlertaSeveridad.SOLO_CRITICO)
         assertEquals(UmbralAlertaSeveridad.SOLO_CRITICO, prefs.umbralActual())
 
         prefs.actualizarUmbral(UmbralAlertaSeveridad.TODOS)
         assertEquals(UmbralAlertaSeveridad.TODOS, prefs.umbralActual())
+
+        prefs.actualizarAtenuarAdvertidos(true)
+        assertTrue(prefs.atenuarAdvertidosActual())
+        prefs.actualizarAtenuarAdvertidos(false)
+        assertFalse(prefs.atenuarAdvertidosActual())
         scope.cancel()
     }
 

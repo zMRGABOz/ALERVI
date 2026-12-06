@@ -30,6 +30,11 @@ class GestorSesionAlertas
         /** Sesión vigente (null si las alertas están desactivadas). */
         val sesion: StateFlow<SesionAlertas?> = _sesion.asStateFlow()
 
+        private val _advertidos = MutableStateFlow<Set<Int>>(emptySet())
+
+        /** Conjunto reactivo de puntos ya advertidos en la sesión activa (solo en RAM, RNF-S-8). */
+        val advertidosFlujo: StateFlow<Set<Int>> = _advertidos.asStateFlow()
+
         /**
          * Abre la sesión si no existe (acción afirmativa del usuario). Si ya
          * hay una vigente NO la reinicia: RB-14 exige conservar los puntos
@@ -37,15 +42,33 @@ class GestorSesionAlertas
          */
         fun activar(): SesionAlertas =
             synchronized(bloqueo) {
-                _sesion.value ?: SesionAlertas().also { _sesion.value = it }
+                _sesion.value ?: SesionAlertas().also { nueva ->
+                    _sesion.value = nueva
+                    _advertidos.value = emptySet()
+                }
             }
 
         /** Cierra la sesión (retiro del consentimiento, RB-14). */
         fun desactivar() {
             synchronized(bloqueo) {
                 _sesion.value = null
+                _advertidos.value = emptySet()
             }
         }
+
+        /**
+         * Reinicia el registro de puntos advertidos de la sesión activa usando
+         * [SesionAlertas.reiniciar], sin retirar el consentimiento (RB-14, RNF-S-8).
+         *
+         * @return true si había sesión activa y se reinició; false si estaba inactiva.
+         */
+        fun reiniciar(): Boolean =
+            synchronized(bloqueo) {
+                val actual = _sesion.value ?: return false
+                _sesion.value = actual.reiniciar()
+                _advertidos.value = emptySet()
+                true
+            }
 
         /** Identificador `session_id` del contrato, o null sin sesión. */
         fun idSesion(): String? = synchronized(bloqueo) { _sesion.value?.idSesion }
@@ -66,6 +89,7 @@ class GestorSesionAlertas
                     false
                 } else {
                     actual.registrarAdvertido(idPunto)
+                    _advertidos.value = actual.puntosAdvertidos
                     true
                 }
             }
