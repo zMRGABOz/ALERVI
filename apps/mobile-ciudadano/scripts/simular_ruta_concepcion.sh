@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Simula un vehiculo recorriendo una calzada real de Concepcion (Calle Lincoyan,
-# rumbo ~333.9 deg NNO) mediante `adb emu geo fix` con velocidad convertida a
-# nudos (1 m/s = 1.9438445 kt) para que `FusedLocationProviderClient` reciba
-# velocidad y calcule el rumbo real del desplazamiento (OP-1, R5-C4).
-#
-# Nota tecnica: `adb emu geo nmea` es aceptado con OK por el socket de QEMU,
-# pero en imagenes Android API 34+ el HAL GNSS puede descartar paquetes NMEA
-# sinteticos sin mover el proveedor GPS/Fused; `geo fix` si actualiza ambos.
+# Simula un vehiculo recorriendo una calzada real de Concepcion (Av. Los Carrera,
+# rumbo ~65.1 deg ENE) mediante `adb emu geo fix` con velocidad convertida a
+# nudos (1 m/s = 1.9438445 kt) para evaluar el corredor lateral ADR-006 y las
+# reglas RB-13 / RB-14 durante la demo en vivo (OP-1, R5-C4).
 #
 # Modos de uso:
-#   ./simular_ruta_concepcion.sh                  # Recorrido por calzada real (~54 km/h = 15 m/s)
+#   ./simular_ruta_concepcion.sh                  # Av. Los Carrera ENE (~54 km/h = 15 m/s -> 5 alertas en eje)
 #   ./simular_ruta_concepcion.sh --congestion     # Vehiculo detenido/lento (0,5 m/s -> RB-13 suprime)
-#   ./simular_ruta_concepcion.sh --alejamiento    # Trayectoria divergente al norte de #616 -> RB-13 suprime
+#   ./simular_ruta_concepcion.sh --alejamiento    # Alejamiento WSW desde #549 -> RB-13 suprime
+#   ./simular_ruta_concepcion.sh --paralela       # Calle Maipu (~113 m al SE, paralelo a Los Carrera -> ADR-006 suprime)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GPX_FILE="${SCRIPT_DIR}/ruta_demo_concepcion.gpx"
@@ -58,25 +55,29 @@ PY
 
 MODO="${1:-ruta}"
 
-# Vector unitario de la calzada real en Concepcion (rumbo ~333.9 deg NNO):
-# Por cada paso de 15 m: dLat = +0.0001200, dLon = -0.0000765
-LAT_INICIAL=-36.829478
-LON_INICIAL=-73.052640
-DLAT_15M=0.0001200
-DLON_15M=-0.0000765
-RUMBO_NNO=333.9
+# Eje recto Av. Los Carrera ENE (rumbo ~65.1 deg):
+# Cada paso de 15 m: dLat = +0.0000595, dLon = +0.0001512
+LAT_INICIAL=-36.826429
+LON_INICIAL=-73.059627
+DLAT_15M=0.0000595
+DLON_15M=0.0001512
+RUMBO_ENE=65.1
+
+# Desplazamiento perpendicular hacia Calle Maipu (~113 m al SE de Av. Los Carrera)
+DLAT_PARALELA=-0.0009360
+DLON_PARALELA=0.0005000
 
 case "${MODO}" in
     ruta|--ruta)
         echo "================================================================="
-        echo "ALERVI Demo GPS (OP-1) - Emulador ${EMULADOR_SERIAL}"
-        echo "Calzada real Concepcion (Lincoyan NNO, ~54 km/h, rumbo ${RUMBO_NNO} deg)"
-        echo "Objetivo 1: Punto #524 (ALTO, sector Lincoyan / Barros Arana)"
-        echo "Objetivo 2: Punto #457 (CRITICO, sector Lincoyan Norte)"
+        echo "ALERVI Demo GPS (OP-1 / ADR-006) - Emulador ${EMULADOR_SERIAL}"
+        echo "Calzada real Concepcion (Av. Los Carrera ENE, ~54 km/h, rumbo ${RUMBO_ENE} deg)"
+        echo "Objetivos alineados en eje (d_perp <= 5.5 m):"
+        echo "  #1031 (ALTO) -> #493 (CRITICO) -> #477 (ALTO) -> #457 (CRITICO) -> #442 (CRITICO)"
         echo "Archivo GPX equivalente: ${GPX_FILE}"
         echo "================================================================="
-        # Ancla inicial a baja velocidad (< 1.38 m/s) para alinear el filtro
-        # de rumbo del FusedLocationProviderClient tras saltos previos.
+        # Ancla inicial a baja velocidad (< 1.38 m/s) para que RumboSobreTerreno
+        # disponga de rumbo exacto desde el primer paso a 15 m/s.
         for j in 2 1; do
             LAT_PRE=$(python3 -c "print(f'{${LAT_INICIAL} - ${j} * ${DLAT_15M}:.6f}')")
             LON_PRE=$(python3 -c "print(f'{${LON_INICIAL} - ${j} * ${DLON_15M}:.6f}')")
@@ -84,24 +85,46 @@ case "${MODO}" in
             sleep 0.5
         done
 
-        PASOS=34
+        PASOS=38
         for ((i=0; i<PASOS; i++)); do
             LAT=$(python3 -c "print(f'{${LAT_INICIAL} + ${i} * ${DLAT_15M}:.6f}')")
             LON=$(python3 -c "print(f'{${LON_INICIAL} + ${i} * ${DLON_15M}:.6f}')")
             enviar_geo_fix "${LAT}" "${LON}" "15.0"
-            printf "  [%02d/%02d] lon=%s lat=%s vel=15.0 m/s rumbo~%s deg\n" "$((i + 1))" "${PASOS}" "${LON}" "${LAT}" "${RUMBO_NNO}"
+            printf "  [%02d/%02d] lon=%s lat=%s vel=15.0 m/s rumbo~%s deg\n" "$((i + 1))" "${PASOS}" "${LON}" "${LAT}" "${RUMBO_ENE}"
             sleep 1
         done
-        # Detencion final: QEMU memoriza la ultima velocidad de `geo fix`; dejarla
-        # en 0.0 m/s evita falsas alertas al reabrir la app estando detenido.
         enviar_geo_fix "${LAT}" "${LON}" "0.0"
         echo "Recorrido demo finalizado (vehiculo detenido en 0.0 m/s)."
         ;;
+    --paralela)
+        echo "================================================================="
+        echo "ALERVI Demo Negativa ADR-006 (Calle Paralela) - Emulador ${EMULADOR_SERIAL}"
+        echo "Calle Maipu (~113 m al SE de Av. Los Carrera, rumbo ${RUMBO_ENE} deg, 15 m/s)"
+        echo "Esperado: 0 alertas (todos los puntos de Los Carrera quedan fuera de w_max=45 m)"
+        echo "================================================================="
+        for j in 2 1; do
+            LAT_PRE=$(python3 -c "print(f'{${LAT_INICIAL} + ${DLAT_PARALELA} - ${j} * ${DLAT_15M}:.6f}')")
+            LON_PRE=$(python3 -c "print(f'{${LON_INICIAL} + ${DLON_PARALELA} - ${j} * ${DLON_15M}:.6f}')")
+            enviar_geo_fix "${LAT_PRE}" "${LON_PRE}" "0.5"
+            sleep 0.5
+        done
+
+        PASOS=38
+        for ((i=0; i<PASOS; i++)); do
+            LAT=$(python3 -c "print(f'{${LAT_INICIAL} + ${DLAT_PARALELA} + ${i} * ${DLAT_15M}:.6f}')")
+            LON=$(python3 -c "print(f'{${LON_INICIAL} + ${DLON_PARALELA} + ${i} * ${DLON_15M}:.6f}')")
+            enviar_geo_fix "${LAT}" "${LON}" "15.0"
+            printf "  [%02d/%02d] lon=%s lat=%s vel=15.0 m/s rumbo~%s deg (ADR-006 debe suprimir)\n" "$((i + 1))" "${PASOS}" "${LON}" "${LAT}" "${RUMBO_ENE}"
+            sleep 1
+        done
+        enviar_geo_fix "${LAT}" "${LON}" "0.0"
+        echo "Recorrido por calle paralela finalizado."
+        ;;
     --congestion)
-        echo "Simulando congestion vehicular sobre la calzada Lincoyan (0.5 m/s)..."
+        echo "Simulando congestion vehicular sobre Av. Los Carrera (0.5 m/s)..."
         for ((i=0; i<8; i++)); do
-            LAT=$(python3 -c "print(f'{-36.828500 + ${i} * 0.0000040:.6f}')")
-            LON=$(python3 -c "print(f'{-73.053260 - ${i} * 0.0000025:.6f}')")
+            LAT=$(python3 -c "print(f'{-36.825600 + ${i} * 0.0000020:.6f}')")
+            LON=$(python3 -c "print(f'{-73.057500 + ${i} * 0.0000050:.6f}')")
             enviar_geo_fix "${LAT}" "${LON}" "0.5"
             printf "  [%02d/08] lon=%s lat=%s vel=0.5 m/s (RB-13 debe suprimir)\n" "$((i + 1))" "${LON}" "${LAT}"
             sleep 1
@@ -109,26 +132,25 @@ case "${MODO}" in
         enviar_geo_fix "${LAT}" "${LON}" "0.0"
         ;;
     --alejamiento)
-        echo "Simulando trayectoria divergente alejandose hacia el norte de #616 (sector Lincoyan Sur)..."
-        # Precalentamiento a 0.5 m/s (< 1.38 m/s) para alinear vector hacia el norte (0 deg)
-        # saliendo desde 20 m al norte de #616 (ALTO, lat=-36.829908, lon=-73.052356).
+        echo "Simulando trayectoria divergente alejandose hacia el OSO desde #549..."
         for j in 2 1; do
-            LAT_PRE=$(python3 -c "print(f'{-36.829728 - ${j} * 0.0000400:.6f}')")
-            enviar_geo_fix "${LAT_PRE}" "-73.052356" "0.5"
+            LAT_PRE=$(python3 -c "print(f'{-36.827024 + ${j} * 0.0000200:.6f}')")
+            LON_PRE=$(python3 -c "print(f'{-73.060978 + ${j} * 0.0000500:.6f}')")
+            enviar_geo_fix "${LAT_PRE}" "${LON_PRE}" "0.5"
             sleep 0.5
         done
 
         for ((i=0; i<9; i++)); do
-            LAT=$(python3 -c "print(f'{-36.829728 + ${i} * ${DLAT_15M}:.6f}')")
-            LON="-73.052356"
+            LAT=$(python3 -c "print(f'{-36.827024 - ${i} * ${DLAT_15M}:.6f}')")
+            LON=$(python3 -c "print(f'{-73.060978 - ${i} * ${DLON_15M}:.6f}')")
             enviar_geo_fix "${LAT}" "${LON}" "15.0"
-            printf "  [%02d/09] lon=%s lat=%s vel=15.0 m/s rumbo~0.0 deg (#616 queda atras, RB-13 debe suprimir)\n" "$((i + 1))" "${LON}" "${LAT}"
+            printf "  [%02d/09] lon=%s lat=%s vel=15.0 m/s rumbo~245.1 deg (#549 queda atras, RB-13 debe suprimir)\n" "$((i + 1))" "${LON}" "${LAT}"
             sleep 1
         done
         enviar_geo_fix "${LAT}" "${LON}" "0.0"
         ;;
     *)
-        echo "Uso: $0 [ruta | --congestion | --alejamiento]" >&2
+        echo "Uso: $0 [ruta | --paralela | --congestion | --alejamiento]" >&2
         exit 2
         ;;
 esac
