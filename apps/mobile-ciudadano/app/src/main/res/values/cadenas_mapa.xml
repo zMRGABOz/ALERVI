@@ -33,6 +33,7 @@
     <string name="mapa_monitoreo_sin_permiso">Ubicación no habilitada</string>
     <string name="mapa_monitoreo_sin_permiso_detalle">Concede el permiso de ubicación para recibir avisos</string>
     <string name="mapa_leyenda_titulo">Niveles de riesgo</string>
+    <string name="mapa_leyenda_advertido">Ya advertido</string>
     <string name="mapa_modo_sin_conexion">Modo sin conexión · Catálogo local activo</string>
     <string name="mapa_filtro_todos">Todos (%1$d)</string>
     <string name="mapa_filtro_nivel">%1$s (%2$d)</string>

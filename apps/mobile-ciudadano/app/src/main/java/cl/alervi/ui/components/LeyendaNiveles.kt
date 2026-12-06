@@ -16,8 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import cl.alervi.R
 import cl.alervi.domain.model.NivelRiesgo
+import cl.alervi.ui.theme.RiesgoAdvertidoMarcador
 import cl.alervi.ui.theme.TextoPrincipalSuave
 import cl.alervi.ui.theme.colorDeNivel
 
@@ -33,6 +36,7 @@ import cl.alervi.ui.theme.colorDeNivel
 @Composable
 fun LeyendaNiveles(
     modifier: Modifier = Modifier,
+    mostrarAdvertido: Boolean = false,
 ) {
     FlowRow(
         modifier = modifier,
@@ -43,6 +47,12 @@ fun LeyendaNiveles(
             ItemLeyenda(
                 color = colorDeNivel(nivel),
                 etiqueta = nivel.etiqueta,
+            )
+        }
+        if (mostrarAdvertido) {
+            ItemLeyenda(
+                color = RiesgoAdvertidoMarcador,
+                etiqueta = stringResource(R.string.mapa_leyenda_advertido),
             )
         }
     }

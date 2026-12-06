@@ -1,5 +1,6 @@
 package cl.alervi.ui.pantallas
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,13 +17,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
@@ -31,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -74,6 +79,8 @@ fun ConfiguracionScreen(
     onVolver: () -> Unit,
     modifier: Modifier = Modifier,
     onCambiarUmbralSeveridad: (UmbralAlertaSeveridad) -> Unit = {},
+    onAlternarAtenuarAdvertidos: (Boolean) -> Unit = {},
+    onReiniciarSesionAlertas: () -> Unit = {},
 ) {
     Column(
         modifier =
@@ -98,6 +105,8 @@ fun ConfiguracionScreen(
                 estado = estado,
                 onAlternarAlertas = onAlternarAlertas,
                 onCambiarUmbralSeveridad = onCambiarUmbralSeveridad,
+                onAlternarAtenuarAdvertidos = onAlternarAtenuarAdvertidos,
+                onReiniciarSesionAlertas = onReiniciarSesionAlertas,
             )
             Spacer(Modifier.height(24.dp))
             FilaEnlacePrivacidad(onAbrirPrivacidad = onAbrirPrivacidad)
@@ -179,56 +188,25 @@ private fun TarjetaEstadoSistema(estado: EstadoConfiguracion) {
 }
 
 /**
- * Switch maestro de alertas (RB-14) y selector pre-viaje de severidad (ADR-005, RD-04).
+ * Preferencias de monitoreo (RB-14), umbral pre-viaje (ADR-005, RD-04),
+ * atenuación visual de puntos ya advertidos y reinicio de sesión en RAM.
  */
 @Composable
 private fun TarjetaPreferencias(
     estado: EstadoConfiguracion,
     onAlternarAlertas: (Boolean) -> Unit,
     onCambiarUmbralSeveridad: (UmbralAlertaSeveridad) -> Unit,
+    onAlternarAtenuarAdvertidos: (Boolean) -> Unit,
+    onReiniciarSesionAlertas: () -> Unit,
 ) {
     TarjetaAlervi(modifier = Modifier.fillMaxWidth()) {
         Column {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = estado.alertasActivas,
-                            role = Role.Switch,
-                            onValueChange = onAlternarAlertas,
-                        )
-                        .heightIn(min = 56.dp)
-                        .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.configuracion_alertas_titulo),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextoPrincipal,
-                    )
-                    Text(
-                        text = stringResource(R.string.configuracion_alertas_detalle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextoSecundario,
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                Switch(
-                    checked = estado.alertasActivas,
-                    onCheckedChange = null,
-                    colors =
-                        SwitchDefaults.colors(
-                            checkedThumbColor = SuperficieAlervi,
-                            checkedTrackColor = PrimarioAlervi,
-                            checkedBorderColor = PrimarioAlervi,
-                            uncheckedThumbColor = BordeControl,
-                            uncheckedTrackColor = SuperficieAlervi,
-                            uncheckedBorderColor = BordeControl,
-                        ),
-                )
-            }
+            FilaSwitchPreferencia(
+                titulo = stringResource(R.string.configuracion_alertas_titulo),
+                detalle = stringResource(R.string.configuracion_alertas_detalle),
+                activado = estado.alertasActivas,
+                onAlternar = onAlternarAlertas,
+            )
             HorizontalDivider(
                 color = BordeAlervi,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -265,6 +243,25 @@ private fun TarjetaPreferencias(
                     color = TextoSecundario,
                 )
             }
+            HorizontalDivider(
+                color = BordeAlervi,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            FilaSwitchPreferencia(
+                titulo = stringResource(R.string.configuracion_atenuar_advertidos_titulo),
+                detalle = stringResource(R.string.configuracion_atenuar_advertidos_detalle),
+                activado = estado.atenuarPuntosAdvertidos,
+                onAlternar = onAlternarAtenuarAdvertidos,
+            )
+            HorizontalDivider(
+                color = BordeAlervi,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            BloqueReinicioSesion(
+                alertasActivas = estado.alertasActivas,
+                cantidadAdvertidos = estado.cantidadPuntosAdvertidos,
+                onReiniciarSesionAlertas = onReiniciarSesionAlertas,
+            )
             estado.consentimiento?.let { consentimiento ->
                 HorizontalDivider(
                     color = BordeAlervi,
@@ -292,6 +289,109 @@ private fun TarjetaPreferencias(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FilaSwitchPreferencia(
+    titulo: String,
+    detalle: String,
+    activado: Boolean,
+    onAlternar: (Boolean) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = activado,
+                    role = Role.Switch,
+                    onValueChange = onAlternar,
+                )
+                .heightIn(min = 56.dp)
+                .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = titulo,
+                style = MaterialTheme.typography.titleMedium,
+                color = TextoPrincipal,
+            )
+            Text(
+                text = detalle,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextoSecundario,
+            )
+        }
+        Spacer(Modifier.width(16.dp))
+        Switch(
+            checked = activado,
+            onCheckedChange = null,
+            colors =
+                SwitchDefaults.colors(
+                    checkedThumbColor = SuperficieAlervi,
+                    checkedTrackColor = PrimarioAlervi,
+                    checkedBorderColor = PrimarioAlervi,
+                    uncheckedThumbColor = BordeControl,
+                    uncheckedTrackColor = SuperficieAlervi,
+                    uncheckedBorderColor = BordeControl,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun BloqueReinicioSesion(
+    alertasActivas: Boolean,
+    cantidadAdvertidos: Int,
+    onReiniciarSesionAlertas: () -> Unit,
+) {
+    val textoConteo =
+        if (cantidadAdvertidos == 0) {
+            stringResource(R.string.configuracion_sesion_advertidos_ninguno)
+        } else {
+            pluralStringResource(
+                R.plurals.configuracion_sesion_advertidos_conteo,
+                cantidadAdvertidos,
+                cantidadAdvertidos,
+            )
+        }
+    val habilitado = alertasActivas && cantidadAdvertidos > 0
+    Column(
+        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = textoConteo,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextoPrincipal,
+        )
+        OutlinedButton(
+            onClick = onReiniciarSesionAlertas,
+            enabled = habilitado,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors =
+                ButtonDefaults.outlinedButtonColors(
+                    containerColor = SuperficieAlervi,
+                    contentColor = PrimarioAlervi,
+                ),
+            border = BorderStroke(1.dp, if (habilitado) PrimarioAlervi else BordeAlervi),
+        ) {
+            Text(
+                text = stringResource(R.string.configuracion_reiniciar_sesion_boton),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        Text(
+            text = stringResource(R.string.configuracion_reiniciar_sesion_detalle),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextoSecundario,
+        )
     }
 }
 

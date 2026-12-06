@@ -37,7 +37,7 @@ constructor(
 
     private var cargaActiva: Job? = null
     private var puntosCargados: List<PuntoCritico> = emptyList()
-    private var filtroActual: NivelRiesgo? = null
+    private var filtrosActuales: Set<NivelRiesgo> = emptySet()
 
     init {
         cargar()
@@ -65,24 +65,37 @@ constructor(
     }
 
     /**
-     * Filtra visualmente los marcadores del mapa por [NivelRiesgo] (`null` = todos, ADR-005).
-     * Si el usuario toca el mismo nivel ya activo, restablece la vista a `Todos`.
+     * Alterna la selección de un [NivelRiesgo] en el multifiltro del mapa (`null` = Todos).
+     * Si al seleccionar quedan activos todos los niveles, normaliza a `Todos` (`emptySet()`).
      */
     fun seleccionarFiltroNivel(nivel: NivelRiesgo?) {
         if (_estado.value !is EstadoMapa.Listo) return
-        filtroActual = if (filtroActual == nivel && nivel != null) null else nivel
+        filtrosActuales =
+            if (nivel == null) {
+                emptySet()
+            } else {
+                val actualizados =
+                    if (nivel in filtrosActuales) {
+                        filtrosActuales - nivel
+                    } else {
+                        filtrosActuales + nivel
+                    }
+                if (actualizados.size == NivelRiesgo.entries.size) emptySet() else actualizados
+            }
         _estado.value = construirEstadoListo()
     }
 
     private fun construirEstadoListo(): EstadoMapa.Listo {
         val filtrados =
-            filtroActual?.let { nivel ->
-                puntosCargados.filter { it.nivelRiesgo == nivel }
-            } ?: puntosCargados
+            if (filtrosActuales.isEmpty()) {
+                puntosCargados
+            } else {
+                puntosCargados.filter { it.nivelRiesgo in filtrosActuales }
+            }
         return EstadoMapa.Listo(
             puntos = filtrados,
             desdeCacheLocal = puntosRepository.operandoDesdeCacheLocal,
-            filtroNivel = filtroActual,
+            filtrosNivel = filtrosActuales,
             puntosTotales = puntosCargados,
         )
     }
