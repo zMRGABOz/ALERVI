@@ -120,7 +120,10 @@ object Mapeadores {
         )
 
     /** Telemetría de dominio → `AlertCheckRequest` (coordenadas solo en el body, RNF-S-8). */
-    fun aAlertCheckRequest(t: Telemetria): AlertCheckRequestDto =
+    fun aAlertCheckRequest(
+        t: Telemetria,
+        puntosYaAdvertidos: Set<Int> = emptySet(),
+    ): AlertCheckRequestDto =
         AlertCheckRequestDto(
             sessionId = t.idSesion,
             latitude = t.latitud,
@@ -129,6 +132,7 @@ object Mapeadores {
             headingDegrees = t.rumboGrados,
             accuracyM = t.precisionM,
             timestamp = Instant.ofEpochMilli(t.timestampMs).toString(), // ISO 8601
+            puntosYaAdvertidosSesion = puntosYaAdvertidos.sorted(),
         )
 
     /** `AlertCheckResponse` → dominio. */

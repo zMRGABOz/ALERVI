@@ -102,6 +102,8 @@ data class AlertCheckRequestDto(
     @SerialName("accuracy_m") val accuracyM: Double? = null,
     /** ISO 8601 (formato date-time del contrato). */
     val timestamp: String,
+    @SerialName("puntos_ya_advertidos_sesion")
+    val puntosYaAdvertidosSesion: List<Int> = emptyList(),
 )
 
 // ---------------------------------------------------------------------------

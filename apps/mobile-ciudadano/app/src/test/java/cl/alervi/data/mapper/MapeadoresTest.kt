@@ -149,14 +149,15 @@ class MapeadoresTest {
                 precisionM = 8.5,
                 timestampMs = 1_772_000_000_000L,
             )
-        val dto = Mapeadores.aAlertCheckRequest(t)
+        val dto = Mapeadores.aAlertCheckRequest(t, setOf(105, 101))
         val texto = json.encodeToString(AlertCheckRequestDto.serializer(), dto)
         // Claves exactas de openapi.yaml (RNF-C-3):
         listOf(
             "session_id", "latitude", "longitude", "speed_mps",
-            "heading_degrees", "accuracy_m", "timestamp",
+            "heading_degrees", "accuracy_m", "timestamp", "puntos_ya_advertidos_sesion",
         ).forEach { clave -> assertTrue("falta la clave $clave", texto.contains("\"$clave\"")) }
         assertEquals("9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", dto.sessionId)
+        assertEquals(listOf(101, 105), dto.puntosYaAdvertidosSesion)
     }
 
     // ---------------------- AlertCheckResponse --------------------------------

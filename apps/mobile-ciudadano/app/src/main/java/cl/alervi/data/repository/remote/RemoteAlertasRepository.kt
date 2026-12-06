@@ -56,7 +56,11 @@ class RemoteAlertasRepository
 
                 val remota =
                     withTimeoutOrNull(AlertCheckConstants.TIMEOUT_ALERTAS_MS) {
-                        runCatching { Mapeadores.aEvaluacion(api.evaluar(Mapeadores.aAlertCheckRequest(telemetria))) }
+                        runCatching {
+                            Mapeadores.aEvaluacion(
+                                api.evaluar(Mapeadores.aAlertCheckRequest(telemetria, puntosYaAdvertidos)),
+                            )
+                        }
                     }
                 when {
                     remota != null && remota.isSuccess -> remota.getOrThrow()
