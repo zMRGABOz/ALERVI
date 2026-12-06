@@ -14,6 +14,7 @@ Documentacion interactiva:
     http://localhost:8000/redoc   (ReDoc)
 """
 
+import logging
 from typing import List, Optional
 
 from fastapi import (
@@ -23,6 +24,7 @@ from fastapi import (
     HTTPException,
     Path,
     Query,
+    Response,
     UploadFile,
     status,
 )
@@ -41,7 +43,14 @@ from app.core.observability import (
     ObservabilityMiddleware,
     metrics_registry,
 )
-from app.core.security import get_current_user, require_admin, require_inspector
+from app.core.security import (
+    create_access_token,
+    decode_first_access_ticket,
+    get_current_user,
+    require_admin,
+    require_inspector,
+)
+from app.models.db_models import Usuario
 from app.schemas.api_models import (
     AlertCheckRequest,
     AlertCheckResponse,
@@ -52,6 +61,7 @@ from app.schemas.api_models import (
     FactorRiesgoDto,
     FactorRiesgoUpdateRequest,
     FichaInspeccionCreateRequest,
+    FichaInspeccionListResponse,
     FichaInspeccionResponse,
     FichaInspeccionUpdateRequest,
     FotografiaResponse,
@@ -61,15 +71,19 @@ from app.schemas.api_models import (
     ObservabilityMetricsResponse,
     PonderacionesScoringDto,
     PonderacionesUpdateRequest,
+    PrimerAccesoRequest,
     PuntoCriticoTecnicoDetail,
     RankingResponse,
     ResumenInspeccionesResponse,
     UsuarioCreateRequest,
+    UsuarioCreateResponse,
     UsuarioListResponse,
     UsuarioResponse,
     UsuarioUpdateRequest,
 )
 from app.services import crud_service, spatial_service, storage_service
+
+logger = logging.getLogger("alervi.api")
 
 app = FastAPI(
     title="ALERVI System API (Web DSS & Mobile Citizen)",
@@ -175,6 +189,116 @@ async def login(payload: LoginRequest, db: Session = Depends(get_db)):
     return crud_service.authenticate_user(db, payload)
 
 
+@app.post(
+    "/api/v1/auth/primer-acceso",
+    response_model=LoginResponse,
+    status_code=status.HTTP_200_OK,
+    tags=["Autenticación y Sesión"],
+    summary="Cambio obligatorio de clave temporal en primer acceso",
+)
+async def primer_acceso(
+    payload: PrimerAccesoRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Completa el cambio de clave inicial usando el ticket emitido por /auth/login."""
+    try:
+        claims = decode_first_access_ticket(payload.ticket_primer_acceso)
+    except Exception as exc:
+        logger.warning("Ticket de primer acceso inválido: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Ticket de primer acceso inválido o expirado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    uid = claims["id_usuario"]
+    user = db.query(Usuario).filter(Usuario.id_usuario == uid).first()
+    if not user or user.correo != claims.get("correo"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Ticket de primer acceso inválido o revocado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user.activo:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="La cuenta está desactivada y no puede completar primer acceso",
+        )
+    if claims.get("version_sesion", 0) != int(getattr(user, "version_sesion", 0) or 0):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Ticket de primer acceso revocado",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not bool(getattr(user, "requiere_cambio_clave", False)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La cuenta ya completó el cambio de clave inicial",
+        )
+
+    updated = crud_service.cambiar_clave_usuario(
+        db, uid, payload.clave_nueva, current_user=claims
+    )
+    refreshed = db.query(Usuario).filter(Usuario.id_usuario == uid).first()
+    new_version = int(
+        getattr(refreshed or updated, "version_sesion", claims.get("version_sesion", 0) + 1)
+        or 0
+    )
+    usuario_dto = (
+        updated
+        if isinstance(updated, UsuarioResponse)
+        else crud_service.obtener_usuario_por_id(db, uid)
+    )
+    if not usuario_dto:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="La cuenta de la sesión ya no está disponible.",
+        )
+
+    token = create_access_token(
+        {
+            "sub": str(usuario_dto.id_usuario),
+            "id_usuario": usuario_dto.id_usuario,
+            "correo": usuario_dto.correo,
+            "rol": usuario_dto.rol,
+            "version_sesion": new_version,
+        }
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return LoginResponse(
+        access_token=token,
+        token_type="bearer",
+        expires_in=28800,
+        mfa_requerido=False,
+        requiere_cambio_clave=False,
+        ticket_primer_acceso=None,
+        usuario=usuario_dto,
+    )
+
+
+@app.get(
+    "/api/v1/auth/me",
+    response_model=UsuarioResponse,
+    status_code=status.HTTP_200_OK,
+    tags=["Autenticación y Sesión"],
+    summary="Consultar datos del usuario autenticado",
+)
+async def get_me(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Retorna el perfil del usuario autenticado con total_fichas y requiere_cambio_clave."""
+    u = crud_service.obtener_usuario_por_id(db, current_user["id_usuario"])
+    if not u:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="La cuenta de la sesión ya no está disponible.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return u
+
+
 # ==============================================================================
 # 2. GESTIÓN DE USUARIOS (RF-9, RB-15, tabla `usuario`)
 # ==============================================================================
@@ -205,18 +329,27 @@ async def list_usuarios(
 
 @app.post(
     "/api/v1/usuarios",
-    response_model=UsuarioResponse,
+    response_model=UsuarioCreateResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["Gestión de Usuarios"],
     summary="Crear una nueva cuenta de usuario municipal",
 )
 async def create_usuario(
     payload: UsuarioCreateRequest,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
 ):
-    """Registra una nueva cuenta de funcionario con rol Inspector o Administrador (RF-9)."""
-    return crud_service.crear_usuario(db, payload, current_user=current_user)
+    """Registra una nueva cuenta de funcionario con rol Inspector (RF-9)."""
+    if payload.rol != "inspector":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo se permite crear cuentas con rol inspector vía API.",
+        )
+    created = crud_service.crear_usuario(db, payload, current_user=current_user)
+    if getattr(created, "clave_temporal", None):
+        response.headers["Cache-Control"] = "no-store"
+    return created
 
 
 @app.get(
@@ -245,7 +378,7 @@ async def get_usuario_by_id(
     response_model=UsuarioResponse,
     status_code=status.HTTP_200_OK,
     tags=["Gestión de Usuarios"],
-    summary="Modificar cuenta o estado de usuario",
+    summary="Modificar estado de cuenta de inspector (baja lógica)",
 )
 async def update_usuario(
     id_usuario: int = Path(...),
@@ -253,7 +386,34 @@ async def update_usuario(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
 ):
-    """Actualiza rol, clave o estado activo de un funcionario (RF-9)."""
+    """Permite baja lógica de inspectores bloqueando cambios de rol, clave o baja de administradores."""
+    if payload.rol is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No está permitido cambiar el rol de una cuenta vía PATCH /usuarios.",
+        )
+    if payload.clave_nueva is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El cambio de contraseña solo está permitido vía /api/v1/auth/primer-acceso.",
+        )
+
+    target = crud_service.obtener_usuario_por_id(db, id_usuario)
+    if not target:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
+        )
+    if target.rol == "administrador" and payload.activo is False:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No está permitido dar de baja una cuenta con rol administrador.",
+        )
+    if not target.activo and payload.activo is True:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="No está permitido reactivar una cuenta desactivada.",
+        )
+
     u = crud_service.actualizar_usuario(
         db, id_usuario, payload, current_user=current_user
     )
@@ -592,6 +752,41 @@ def get_resumen_inspecciones(
     return crud_service.obtener_resumen_inspecciones(db)
 
 
+@app.get(
+    "/api/v1/inspections",
+    response_model=FichaInspeccionListResponse,
+    status_code=status.HTTP_200_OK,
+    tags=["Fichas de Inspección"],
+    summary="Listar fichas de inspección técnica",
+)
+async def list_fichas_inspeccion(
+    id_punto: Optional[int] = Query(None, description="Filtrar por punto crítico"),
+    id_inspector: Optional[int] = Query(
+        None, description="Filtrar por inspector autor"
+    ),
+    fecha_desde: Optional[str] = Query(
+        None, description="Fecha mínima de visita (YYYY-MM-DD)"
+    ),
+    fecha_hasta: Optional[str] = Query(
+        None, description="Fecha máxima de visita (YYYY-MM-DD)"
+    ),
+    limit: int = Query(20, ge=1, le=200, description="Límite de registros"),
+    offset: int = Query(0, ge=0, description="Desplazamiento"),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Retorna fichas de inspección con filtros opcionales (RF-6, RB-11)."""
+    return crud_service.listar_fichas_inspeccion(
+        db,
+        id_punto=id_punto,
+        id_inspector=id_inspector,
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        limit=limit,
+        offset=offset,
+    )
+
+
 @app.post(
     "/api/v1/inspections",
     response_model=FichaInspeccionResponse,
@@ -652,6 +847,39 @@ async def update_ficha_inspeccion(
             detail="Ficha de inspección no encontrada",
         )
     return f
+
+
+@app.delete(
+    "/api/v1/inspections/{id_ficha}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Fichas de Inspección"],
+    summary="Eliminar ficha de inspección",
+)
+async def delete_ficha_inspeccion(
+    id_ficha: int = Path(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_admin),
+):
+    """Elimina una ficha en BD (transaccional) y luego borra sus archivos en storage (best-effort)."""
+    rutas_fotos = crud_service.eliminar_ficha_inspeccion(
+        db, id_ficha, current_user=current_user
+    )
+    if rutas_fotos is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Ficha de inspección no encontrada",
+        )
+    for ruta in rutas_fotos:
+        try:
+            storage_service.delete_photo(ruta)
+        except Exception as exc:
+            logger.warning(
+                "Error eliminando archivo de fotografía '%s' tras eliminar ficha %s: %s",
+                ruta,
+                id_ficha,
+                exc,
+            )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.post(

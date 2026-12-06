@@ -40,11 +40,35 @@ class LoginRequest(BaseModel):
     )
 
 
+class PrimerAccesoRequest(BaseModel):
+    ticket_primer_acceso: str = Field(
+        ...,
+        description="Ticket efímero emitido por /api/v1/auth/login cuando requiere_cambio_clave=true",
+    )
+    clave_nueva: str = Field(
+        ...,
+        min_length=8,
+        example="NuevaClaveSegura2026*",
+        description="Nueva contraseña definitiva del funcionario",
+    )
+
+
 class UsuarioResponse(BaseModel):
     id_usuario: int = Field(..., example=3)
     correo: str = Field(..., example="inspector.vial@concepcion.cl")
     rol: str = Field(..., example="inspector", description="inspector | administrador")
     activo: bool = Field(..., example=True)
+    requiere_cambio_clave: bool = Field(
+        default=False,
+        example=False,
+        description="Indica si la cuenta requiere cambio obligatorio de clave temporal",
+    )
+    total_fichas: int = Field(
+        default=0,
+        ge=0,
+        example=0,
+        description="Total de fichas de inspección registradas por este usuario",
+    )
     fecha_creacion: Optional[str] = Field(
         None,
         example="2026-10-15T09:00:00Z",
@@ -52,13 +76,28 @@ class UsuarioResponse(BaseModel):
     )
 
 
+class UsuarioCreateResponse(UsuarioResponse):
+    clave_temporal: Optional[str] = Field(
+        None,
+        example="Temp-9xK2mP4q!",
+        description="Clave temporal devuelta una única vez al crear la cuenta (Cache-Control: no-store)",
+    )
+
+
 class LoginResponse(BaseModel):
-    access_token: str = Field(..., example="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...")
+    access_token: Optional[str] = Field(
+        None, example="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    )
     token_type: str = Field(default="bearer", example="bearer")
-    expires_in: int = Field(
-        ..., example=28800, description="Tiempo de validez de la sesión en segundos"
+    expires_in: Optional[int] = Field(
+        None, example=28800, description="Tiempo de validez de la sesión en segundos"
     )
     mfa_requerido: bool = Field(default=False, example=False)
+    requiere_cambio_clave: bool = Field(default=False, example=False)
+    ticket_primer_acceso: Optional[str] = Field(
+        None,
+        description="Ticket efímero para completar /api/v1/auth/primer-acceso",
+    )
     usuario: UsuarioResponse
 
 
@@ -67,7 +106,12 @@ class LoginResponse(BaseModel):
 # ============================================================================
 class UsuarioCreateRequest(BaseModel):
     correo: str = Field(..., example="nuevo.inspector@concepcion.cl")
-    clave: str = Field(..., min_length=8, example="TempoPassword2026*")
+    clave: Optional[str] = Field(
+        None,
+        min_length=8,
+        example="TempoPassword2026*",
+        description="Opcional. Si se omite se genera clave temporal con requiere_cambio_clave=true",
+    )
     rol: str = Field(..., example="inspector", description="inspector | administrador")
 
 
@@ -461,6 +505,11 @@ class FichaInspeccionResponse(BaseModel):
     )
     factores_riesgo: List[FactorRiesgoDto] = Field(default_factory=list)
     fotografias: List[FotografiaResponse] = Field(default_factory=list)
+
+
+class FichaInspeccionListResponse(BaseModel):
+    total: int = Field(..., ge=0, example=45)
+    fichas: List[FichaInspeccionResponse] = Field(default_factory=list)
 
 
 # ============================================================================

@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.persistence import persistent
 from app.core.security import (
     create_access_token,
+    create_first_access_ticket,
     get_password_hash,
     invalidate_user_cache,
     verify_mfa_code,
@@ -39,6 +40,7 @@ from app.schemas.api_models import (
     FactorRiesgoDto,
     FactorRiesgoUpdateRequest,
     FichaInspeccionCreateRequest,
+    FichaInspeccionListResponse,
     FichaInspeccionResponse,
     FichaInspeccionUpdateRequest,
     FotografiaResponse,
@@ -222,18 +224,31 @@ def authenticate_user(db: Session, payload: LoginRequest) -> LoginResponse:
 
     _login_tracker.reset_attempts(correo)
     audit("login_ok")
+    version_sesion = int(getattr(user, "version_sesion", 0) or 0)
+    token_claims = {
+        "sub": str(user.id_usuario),
+        "id_usuario": user.id_usuario,
+        "correo": user.correo,
+        "rol": user.rol,
+        "version_sesion": version_sesion,
+    }
+    if bool(getattr(user, "requiere_cambio_clave", False)):
+        return LoginResponse(
+            access_token=None,
+            token_type="bearer",
+            expires_in=None,
+            mfa_requerido=False,
+            requiere_cambio_clave=True,
+            ticket_primer_acceso=create_first_access_ticket(token_claims),
+            usuario=_usuario_response(user),
+        )
     return LoginResponse(
-        access_token=create_access_token(
-            {
-                "sub": str(user.id_usuario),
-                "id_usuario": user.id_usuario,
-                "correo": user.correo,
-                "rol": user.rol,
-            }
-        ),
+        access_token=create_access_token(token_claims),
         token_type="bearer",
         expires_in=28800,
         mfa_requerido=False,
+        requiere_cambio_clave=False,
+        ticket_primer_acceso=None,
         usuario=_usuario_response(user),
     )
 
@@ -692,6 +707,48 @@ def listar_fichas_de_punto(db: Session, id_punto: int) -> List[FichaInspeccionRe
         .all()
     )
     return [_ficha_response(f) for f in fichas]
+
+
+@persistent
+def listar_fichas_inspeccion(
+    db: Session,
+    id_punto: Optional[int] = None,
+    id_inspector: Optional[int] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> FichaInspeccionListResponse:
+    query = db.query(FichaInspeccion)
+    if id_punto is not None:
+        query = query.filter(FichaInspeccion.id_punto == id_punto)
+    if id_inspector is not None:
+        query = query.filter(FichaInspeccion.id_usuario == id_inspector)
+    if fecha_desde:
+        try:
+            d_desde = date.fromisoformat(fecha_desde)
+        except ValueError:
+            raise HTTPException(400, "Formato inválido para fecha_desde (YYYY-MM-DD).")
+        query = query.filter(FichaInspeccion.fecha_visita >= d_desde)
+    if fecha_hasta:
+        try:
+            d_hasta = date.fromisoformat(fecha_hasta)
+        except ValueError:
+            raise HTTPException(400, "Formato inválido para fecha_hasta (YYYY-MM-DD).")
+        query = query.filter(FichaInspeccion.fecha_visita <= d_hasta)
+    total = query.count()
+    fichas = (
+        query.order_by(
+            desc(FichaInspeccion.fecha_visita), desc(FichaInspeccion.id_ficha)
+        )
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return FichaInspeccionListResponse(
+        total=total,
+        fichas=[_ficha_response(f) for f in fichas],
+    )
 
 
 @persistent
