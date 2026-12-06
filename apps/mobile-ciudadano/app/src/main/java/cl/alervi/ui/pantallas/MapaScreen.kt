@@ -91,6 +91,8 @@ fun MapaScreen(
     modifier: Modifier = Modifier,
     onFiltrarNivel: (NivelRiesgo?) -> Unit = {},
     permisoUbicacionConcedido: Boolean = false,
+    puntosAdvertidos: Set<Int> = emptySet(),
+    atenuarPuntosAdvertidos: Boolean = false,
 ) {
     val puntos = (estado as? EstadoMapa.Listo)?.puntos ?: emptyList()
     val densidadActual = LocalDensity.current
@@ -145,6 +147,8 @@ fun MapaScreen(
                 permisoUbicacionConcedido = permisoUbicacionConcedido,
                 margenSuperiorControles = margenSuperiorControles,
                 margenInferiorControles = alturaTarjetaDp,
+                puntosAdvertidos = puntosAdvertidos,
+                atenuarPuntosAdvertidos = atenuarPuntosAdvertidos,
                 modifier =
                     Modifier
                         .fillMaxSize()
@@ -165,7 +169,7 @@ fun MapaScreen(
                     ) {
                         BarraFiltrosSeveridad(
                             puntosTotales = estado.puntosTotales,
-                            filtroActivo = estado.filtroNivel,
+                            filtrosActivos = estado.filtrosNivel,
                             onSeleccionar = onFiltrarNivel,
                         )
                         if (estado.desdeCacheLocal) {
@@ -179,6 +183,7 @@ fun MapaScreen(
             }
             TarjetaInformacion(
                 monitoreo = monitoreo,
+                mostrarAdvertidoEnLeyenda = atenuarPuntosAdvertidos,
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
@@ -196,7 +201,7 @@ fun MapaScreen(
 @Composable
 private fun BarraFiltrosSeveridad(
     puntosTotales: List<PuntoCritico>,
-    filtroActivo: NivelRiesgo?,
+    filtrosActivos: Set<NivelRiesgo>,
     onSeleccionar: (NivelRiesgo?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -215,7 +220,7 @@ private fun BarraFiltrosSeveridad(
     ) {
         ChipFiltroMapa(
             etiqueta = stringResource(R.string.mapa_filtro_todos, puntosTotales.size),
-            seleccionado = filtroActivo == null,
+            seleccionado = filtrosActivos.isEmpty(),
             colorIndicador = PrimarioAlervi,
             onClick = { onSeleccionar(null) },
         )
@@ -223,7 +228,7 @@ private fun BarraFiltrosSeveridad(
             val cantidad = conteosPorNivel[nivel] ?: 0
             ChipFiltroMapa(
                 etiqueta = stringResource(R.string.mapa_filtro_nivel, nivel.etiqueta, cantidad),
-                seleccionado = filtroActivo == nivel,
+                seleccionado = nivel in filtrosActivos,
                 colorIndicador = colorDeNivel(nivel),
                 onClick = { onSeleccionar(nivel) },
             )
@@ -362,6 +367,7 @@ private fun CuadroError(onReintentar: () -> Unit) {
 @Composable
 private fun TarjetaInformacion(
     monitoreo: EstadoMonitoreo,
+    mostrarAdvertidoEnLeyenda: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colorEstado =
@@ -415,7 +421,7 @@ private fun TarjetaInformacion(
                 color = TextoSecundario,
             )
             Spacer(Modifier.height(6.dp))
-            LeyendaNiveles()
+            LeyendaNiveles(mostrarAdvertido = mostrarAdvertidoEnLeyenda)
             Spacer(Modifier.height(6.dp))
             HorizontalDivider(color = BordeAlervi)
             Spacer(Modifier.height(4.dp))

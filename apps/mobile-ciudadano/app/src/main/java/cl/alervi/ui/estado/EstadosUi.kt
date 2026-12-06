@@ -22,7 +22,7 @@ sealed interface EstadoMapa {
     data class Listo(
         val puntos: List<PuntoCritico>,
         val desdeCacheLocal: Boolean = false,
-        val filtroNivel: NivelRiesgo? = null,
+        val filtrosNivel: Set<NivelRiesgo> = emptySet(),
         val puntosTotales: List<PuntoCritico> = puntos,
     ) : EstadoMapa
 
@@ -73,6 +73,10 @@ data class EstadoConfiguracion(
     val consentimiento: RegistroConsentimiento.Consentimiento?,
     /** Umbral pre-viaje de severidad de alertas en conducción (ADR-005, RD-04). */
     val umbralSeveridad: UmbralAlertaSeveridad = UmbralAlertaSeveridad.CRITICO_Y_ALTO,
+    /** Atenúa en gris en el mapa los puntos ya advertidos en la sesión activa. */
+    val atenuarPuntosAdvertidos: Boolean = false,
+    /** Cantidad de puntos ya advertidos en la sesión activa (solo en RAM, RNF-S-8). */
+    val cantidadPuntosAdvertidos: Int = 0,
 )
 
 /** Pestaña activa de la barra inferior (Mapa / Ajustes). */

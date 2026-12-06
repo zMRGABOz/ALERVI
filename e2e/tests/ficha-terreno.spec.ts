@@ -5,6 +5,11 @@ const VALID_1X1_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 test.describe("Fichas de terreno: sesión Inspector en demostración local", () => {
+  test.skip(
+    process.env.NEXT_PUBLIC_API_MODE === "api",
+    "Solo se ejecuta en modo mock sin backend real.",
+  );
+
   test("opera de punta a punta desde Ranking hasta Terreno con evidencia fotográfica", async ({
     page,
   }) => {

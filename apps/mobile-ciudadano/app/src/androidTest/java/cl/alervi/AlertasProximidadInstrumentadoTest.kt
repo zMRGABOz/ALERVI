@@ -31,10 +31,11 @@ import org.junit.Test
 @HiltAndroidTest
 class AlertasProximidadInstrumentadoTest : PruebaInstrumentadaBase() {
 
-    // Punto 101 del fixture: (-73.0543, -36.8271), ALTO.
-    private val lonPunto101 = -73.0543
-    private val latCercaDelPunto101 = -36.8283 // ~134 m al sur
-    private val latAntesDelTtc = -36.8295 // ~267 m al sur → TTC > 12 s a 15 m/s
+    // Punto 101 del fixture (Av. Paicavi con Av. Los Carrera): (-73.04425, -36.8201), ALTO.
+    private val lonPunto101 = -73.04425
+    private val latPunto101 = -36.8201
+    private val lonCercaDelPunto101 = -73.045877 // ~145 m al oeste por Av. Los Carrera (solo 101 en TTC <= 12 s)
+    private val lonAntesDelTtc = -73.04680 // ~227 m al oeste → TTC > 12 s a 15 m/s
 
     @Test
     fun tc22_aproximacionConvergenteEmiteAlertaVisualYSonoraSinInteraccion() {
@@ -42,10 +43,10 @@ class AlertasProximidadInstrumentadoTest : PruebaInstrumentadaBase() {
         fuenteUbicacion.limpiar()
         fuenteUbicacion.emitir(
             Prueba.ubicacion(
-                latitud = latCercaDelPunto101,
-                longitud = lonPunto101,
+                latitud = latPunto101,
+                longitud = lonCercaDelPunto101,
                 velocidadMps = 15f,
-                rumboGrados = 0f,
+                rumboGrados = 90f,
             ),
         )
 
@@ -81,10 +82,10 @@ class AlertasProximidadInstrumentadoTest : PruebaInstrumentadaBase() {
         fuenteUbicacion.limpiar()
         fuenteUbicacion.emitir(
             Prueba.ubicacion(
-                latitud = latCercaDelPunto101,
-                longitud = lonPunto101,
+                latitud = latPunto101,
+                longitud = lonCercaDelPunto101,
                 velocidadMps = 0.5f,
-                rumboGrados = 0f,
+                rumboGrados = 90f,
             ),
         )
 
@@ -99,10 +100,10 @@ class AlertasProximidadInstrumentadoTest : PruebaInstrumentadaBase() {
         fuenteUbicacion.limpiar()
         fuenteUbicacion.emitir(
             Prueba.ubicacion(
-                latitud = latAntesDelTtc,
-                longitud = lonPunto101,
+                latitud = latPunto101,
+                longitud = lonAntesDelTtc,
                 velocidadMps = 15f,
-                rumboGrados = 0f,
+                rumboGrados = 90f,
             ),
         )
 
@@ -116,10 +117,10 @@ class AlertasProximidadInstrumentadoTest : PruebaInstrumentadaBase() {
         fuenteUbicacion.limpiar()
         fuenteUbicacion.emitir(
             Prueba.ubicacion(
-                latitud = latCercaDelPunto101,
-                longitud = lonPunto101,
+                latitud = latPunto101,
+                longitud = lonCercaDelPunto101,
                 velocidadMps = 15f,
-                rumboGrados = 180f, // alejándose del punto
+                rumboGrados = 270f, // alejándose hacia el oeste
             ),
         )
 
@@ -133,10 +134,10 @@ class AlertasProximidadInstrumentadoTest : PruebaInstrumentadaBase() {
         fuenteUbicacion.limpiar()
         fuenteUbicacion.emitir(
             Prueba.ubicacion(
-                latitud = latCercaDelPunto101,
-                longitud = lonPunto101,
+                latitud = latPunto101,
+                longitud = lonCercaDelPunto101,
                 velocidadMps = 15f,
-                rumboGrados = 0f,
+                rumboGrados = 90f,
             ),
         )
 
@@ -151,10 +152,10 @@ class AlertasProximidadInstrumentadoTest : PruebaInstrumentadaBase() {
         busAvisos.limpiar()
         fuenteUbicacion.emitir(
             Prueba.ubicacion(
-                latitud = latCercaDelPunto101,
-                longitud = lonPunto101,
+                latitud = latPunto101,
+                longitud = lonCercaDelPunto101,
                 velocidadMps = 15f,
-                rumboGrados = 0f,
+                rumboGrados = 90f,
                 tiempoMs = System.currentTimeMillis() + 1_000,
             ),
         )

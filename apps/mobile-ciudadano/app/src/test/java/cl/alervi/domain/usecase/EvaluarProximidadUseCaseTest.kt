@@ -136,14 +136,27 @@ class EvaluarProximidadUseCaseTest {
     }
 
     @Test
-    fun `TC-23 punto lateral no alerta aunque su proyeccion longitudinal sea corta`() {
-        // Punto a 100 m al este y 400 m al norte, rumbo ESTE: producto escalar
-        // positivo, pero distancia real 412 m → TTC ≈ 29,7 s > 12 s. La
-        // proyección longitudinal sola habría dado 7,2 s y un falso positivo.
+    fun `TC-23 punto en calle lateral lejana (400 m norte) se suprime por corredor lateral`() {
+        // Punto a 100 m al este y 400 m al norte, rumbo ESTE: fuera del corredor
+        // lateral (w_max = 45 m), por lo que se suprime como trayectoria divergente.
         val r =
             useCase.evaluar(
                 telemetria(),
                 listOf(punto(1, lonEsteDe(100.0), latNorteDe(400.0))),
+                emptySet(),
+                ahora,
+            )
+        assertEquals(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE, (r as EvaluacionAlerta.Suprimida).motivo)
+    }
+
+    @Test
+    fun `TC-23 dentro del corredor con avance corto pero distancia euclidiana mayor a 12 s se suprime por TTC`() {
+        // 166 m al este y 20 m al norte (dentro del corredor w=45 m): el avance longitudinal
+        // d_par/v = 11,95 s <= 12 s, pero la distancia euclidiana real ~167,2 m da TTC > 12 s.
+        val r =
+            useCase.evaluar(
+                telemetria(),
+                listOf(punto(1, lonEsteDe(166.0), latNorteDe(20.0))),
                 emptySet(),
                 ahora,
             )
@@ -257,5 +270,117 @@ class EvaluarProximidadUseCaseTest {
         val soloLejano = GrillaEspacialPuntos(listOf(punto(999, lonEsteDe(2_500.0), latNorteDe(2_500.0))))
         val rLejano = useCase.evaluar(telemetria(), soloLejano, emptySet(), ahora)
         assertEquals(MotivoSupresion.SUPRIMIDO_TTC_MAYOR_12S, (rLejano as EvaluacionAlerta.Suprimida).motivo)
+    }
+
+    // ------------------- ADR-006: corredor lateral de trayectoria -------------
+
+    @Test
+    fun `ADR-006 calle paralela adelante (120 m este, 110 m norte) se suprime`() {
+        val r =
+            useCase.evaluar(
+                telemetria(),
+                listOf(punto(524, lonEsteDe(120.0), latNorteDe(110.0))),
+                emptySet(),
+                ahora,
+            )
+        assertEquals(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE, (r as EvaluacionAlerta.Suprimida).motivo)
+    }
+
+    @Test
+    fun `ADR-006 punto sobre el eje con error GPS lateral (15 m) si alerta`() {
+        val r =
+            useCase.evaluar(
+                telemetria(),
+                listOf(punto(477, lonEsteDe(100.0), latNorteDe(15.0))),
+                emptySet(),
+                ahora,
+            )
+        assertTrue(r is EvaluacionAlerta.ConAlerta)
+        assertEquals(477, (r as EvaluacionAlerta.ConAlerta).alerta.idPunto)
+    }
+
+    @Test
+    fun `ADR-006 limite del corredor lejano (45 m inclusive alerta y 46 m fuera suprime)`() {
+        // Coordenadas obtenidas por inversa EPSG:32718 -> WGS 84 para evitar sesgo
+        // de convergencia de meridianos (~3 m a 150 m E en Concepcion):
+        // exactamente (150.0 m E, 44.999 m N) y (150.0 m E, 46.0 m N) en UTM 18S.
+        val enLimite =
+            useCase.evaluar(
+                telemetria(),
+                listOf(punto(1, -73.048327288, -36.829566960)),
+                emptySet(),
+                ahora,
+            )
+        assertTrue("45 m debe ser inclusive dentro del corredor", enLimite is EvaluacionAlerta.ConAlerta)
+
+        val fueraLimite =
+            useCase.evaluar(
+                telemetria(),
+                listOf(punto(2, -73.048327517, -36.829557941)),
+                emptySet(),
+                ahora,
+            )
+        assertEquals(
+            MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE,
+            (fueraLimite as EvaluacionAlerta.Suprimida).motivo,
+        )
+    }
+
+    @Test
+    fun `ADR-006 bocacalle cercana oblicua (10 m este, 25 m norte) se suprime`() {
+        // w(10 m) = 20 + 10 * tan(10 deg) ≈ 21,76 m < 25 m
+        val r =
+            useCase.evaluar(
+                telemetria(),
+                listOf(punto(1, lonEsteDe(10.0), latNorteDe(25.0))),
+                emptySet(),
+                ahora,
+            )
+        assertEquals(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE, (r as EvaluacionAlerta.Suprimida).motivo)
+    }
+
+    @Test
+    fun `ADR-006 paralela cercana (60 m) se ignora y alerta el punto lejano del eje (120 m)`() {
+        val puntos =
+            listOf(
+                punto(101, lonEsteDe(60.0), latNorteDe(100.0)), // paralela cercana: fuera del corredor
+                punto(102, lonEsteDe(120.0), latBase), // sobre el eje de avance
+            )
+        val r = useCase.evaluar(telemetria(), puntos, emptySet(), ahora) as EvaluacionAlerta.ConAlerta
+        assertEquals(102, r.alerta.idPunto)
+    }
+
+    @Test
+    fun `ADR-006 identidad exacta entre barrido lineal y GrillaEspacialPuntos con paralelas`() {
+        val puntos =
+            listOf(
+                punto(101, lonEsteDe(60.0), latNorteDe(100.0)), // paralela cercana
+                punto(102, lonEsteDe(120.0), latNorteDe(110.0)), // paralela media
+                punto(103, lonEsteDe(10.0), latNorteDe(25.0)), // bocacalle oblicua
+                punto(104, lonEsteDe(140.0), latNorteDe(10.0)), // en el eje
+                punto(105, lonEsteDe(150.0), latNorteDe(-120.0)), // paralela sur
+            )
+        val grilla = GrillaEspacialPuntos(puntos)
+
+        val rLineal = useCase.evaluar(telemetria(), puntos, emptySet(), ahora) as EvaluacionAlerta.ConAlerta
+        val rGrilla = useCase.evaluar(telemetria(), grilla, emptySet(), ahora) as EvaluacionAlerta.ConAlerta
+
+        assertEquals(104, rLineal.alerta.idPunto)
+        assertEquals(rLineal.alerta.idPunto, rGrilla.alerta.idPunto)
+        assertEquals(rLineal.alerta.distanciaM, rGrilla.alerta.distanciaM, 1e-9)
+        assertEquals(rLineal.alerta.ttcSegundos, rGrilla.alerta.ttcSegundos, 1e-9)
+
+        // Sin el punto del eje, ambos deben suprimir como trayectoria divergente
+        val soloParalelas = puntos.filter { it.idPunto != 104 }
+        val sLineal = useCase.evaluar(telemetria(), soloParalelas, emptySet(), ahora) as EvaluacionAlerta.Suprimida
+        val sGrilla =
+            useCase.evaluar(
+                telemetria(),
+                GrillaEspacialPuntos(soloParalelas),
+                emptySet(),
+                ahora,
+            ) as EvaluacionAlerta.Suprimida
+        assertEquals(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE, sLineal.motivo)
+        assertEquals(sLineal.motivo, sGrilla.motivo)
     }
 }

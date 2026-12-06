@@ -48,6 +48,7 @@ def test_engine():
             for filename in (
                 "001_datos_geoespaciales.sql",
                 "002_usuario_inspeccion_auditoria.sql",
+                "005_gestion_inspectores.sql",
             ):
                 connection.exec_driver_sql((migrations / filename).read_text())
             connection.exec_driver_sql(

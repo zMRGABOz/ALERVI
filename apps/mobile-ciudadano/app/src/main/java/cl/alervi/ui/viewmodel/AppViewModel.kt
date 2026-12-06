@@ -65,6 +65,14 @@ class AppViewModel
                 initialValue = UmbralAlertaSeveridad.CRITICO_Y_ALTO,
             )
 
+        /** Preferencia visual que atenúa en gris los puntos ya advertidos en la sesión. */
+        val atenuarPuntosAdvertidos: StateFlow<Boolean> =
+            preferenciasAlertas.flujoAtenuarAdvertidos.stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = false,
+            )
+
         /** Sesión de alertas vigente; true mientras exista consentimiento registrado. */
         val alertasActivas: StateFlow<Boolean> =
             _consentimiento
@@ -88,6 +96,9 @@ class AppViewModel
 
         /** Sesión de alertas vigente (RB-14) o null si no hay monitoreo activo. */
         val sesion: StateFlow<SesionAlertas?> = gestorSesion.sesion
+
+        /** Identificadores de puntos ya advertidos en la sesión activa (solo en RAM, RNF-S-8). */
+        val puntosAdvertidos: StateFlow<Set<Int>> = gestorSesion.advertidosFlujo
 
         /** Alerta visual vigente mostrada sobre la navegación (RD-04). */
         val alertaActual: StateFlow<AlertaProximidad?> = busAvisos.alerta
@@ -201,6 +212,23 @@ class AppViewModel
         fun actualizarUmbralSeveridad(umbral: UmbralAlertaSeveridad) {
             viewModelScope.launch {
                 preferenciasAlertas.actualizarUmbral(umbral)
+            }
+        }
+
+        /** Activa o desactiva la atenuación visual en gris de puntos ya advertidos en el mapa. */
+        fun actualizarAtenuarPuntosAdvertidos(atenuar: Boolean) {
+            viewModelScope.launch {
+                preferenciasAlertas.actualizarAtenuarAdvertidos(atenuar)
+            }
+        }
+
+        /**
+         * Reinicia en RAM la lista de puntos ya advertidos de la sesión actual (RB-14, RNF-S-8)
+         * sin retirar el consentimiento ni reiniciar el servicio.
+         */
+        fun reiniciarSesionAlertas() {
+            if (gestorSesion.reiniciar()) {
+                busAvisos.limpiar()
             }
         }
 

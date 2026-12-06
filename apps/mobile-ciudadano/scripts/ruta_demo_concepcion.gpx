@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="ALERVI Demo R5" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata>
+    <name>Ruta Demo Concepcion - Av. Los Carrera ENE (Heading 65.1 deg)</name>
+    <desc>Trayectoria sobre Av. Los Carrera (rumbo 65.1 deg ENE) a 54 km/h (15 m/s) aproximandose a #1031 (ALTO), #493 (CRITICO), #477 (ALTO), #457 (CRITICO) y #442 (CRITICO).</desc>
+  </metadata>
+  <trk>
+    <name>Av. Los Carrera ENE (54 km/h)</name>
+    <trkseg>
+      <trkpt lat="-36.826429" lon="-73.059627"><ele>15</ele><time>2026-12-06T15:00:00Z</time></trkpt>
+      <trkpt lat="-36.826369" lon="-73.059475"><ele>15</ele><time>2026-12-06T15:00:01Z</time></trkpt>
+      <trkpt lat="-36.826310" lon="-73.059324"><ele>15</ele><time>2026-12-06T15:00:02Z</time></trkpt>
+      <trkpt lat="-36.826250" lon="-73.059173"><ele>15</ele><time>2026-12-06T15:00:03Z</time></trkpt>
+      <trkpt lat="-36.826191" lon="-73.059022"><ele>15</ele><time>2026-12-06T15:00:04Z</time></trkpt>
+      <trkpt lat="-36.826131" lon="-73.058871"><ele>15</ele><time>2026-12-06T15:00:05Z</time></trkpt>
+      <trkpt lat="-36.826072" lon="-73.058720"><ele>15</ele><time>2026-12-06T15:00:06Z</time></trkpt>
+      <trkpt lat="-36.826012" lon="-73.058568"><ele>15</ele><time>2026-12-06T15:00:07Z</time></trkpt>
+      <trkpt lat="-36.825953" lon="-73.058417"><ele>15</ele><time>2026-12-06T15:00:08Z</time></trkpt>
+      <trkpt lat="-36.825893" lon="-73.058266"><ele>15</ele><time>2026-12-06T15:00:09Z</time></trkpt>
+      <trkpt lat="-36.825834" lon="-73.058115"><ele>15</ele><time>2026-12-06T15:00:10Z</time></trkpt>
+      <trkpt lat="-36.825775" lon="-73.057964"><ele>15</ele><time>2026-12-06T15:00:11Z</time></trkpt>
+      <trkpt lat="-36.825715" lon="-73.057813"><ele>15</ele><time>2026-12-06T15:00:12Z</time></trkpt>
+      <trkpt lat="-36.825656" lon="-73.057662"><ele>15</ele><time>2026-12-06T15:00:13Z</time></trkpt>
+      <trkpt lat="-36.825596" lon="-73.057510"><ele>15</ele><time>2026-12-06T15:00:14Z</time></trkpt>
+      <trkpt lat="-36.825537" lon="-73.057359"><ele>15</ele><time>2026-12-06T15:00:15Z</time></trkpt>
+      <trkpt lat="-36.825477" lon="-73.057208"><ele>15</ele><time>2026-12-06T15:00:16Z</time></trkpt>
+      <trkpt lat="-36.825418" lon="-73.057057"><ele>15</ele><time>2026-12-06T15:00:17Z</time></trkpt>
+      <trkpt lat="-36.825358" lon="-73.056906"><ele>15</ele><time>2026-12-06T15:00:18Z</time></trkpt>
+      <trkpt lat="-36.825299" lon="-73.056755"><ele>15</ele><time>2026-12-06T15:00:19Z</time></trkpt>
+      <trkpt lat="-36.825239" lon="-73.056603"><ele>15</ele><time>2026-12-06T15:00:20Z</time></trkpt>
+      <trkpt lat="-36.825180" lon="-73.056452"><ele>15</ele><time>2026-12-06T15:00:21Z</time></trkpt>
+      <trkpt lat="-36.825120" lon="-73.056301"><ele>15</ele><time>2026-12-06T15:00:22Z</time></trkpt>
+      <trkpt lat="-36.825061" lon="-73.056150"><ele>15</ele><time>2026-12-06T15:00:23Z</time></trkpt>
+      <trkpt lat="-36.825002" lon="-73.055999"><ele>15</ele><time>2026-12-06T15:00:24Z</time></trkpt>
+      <trkpt lat="-36.824942" lon="-73.055848"><ele>15</ele><time>2026-12-06T15:00:25Z</time></trkpt>
+      <trkpt lat="-36.824883" lon="-73.055696"><ele>15</ele><time>2026-12-06T15:00:26Z</time></trkpt>
+      <trkpt lat="-36.824823" lon="-73.055545"><ele>15</ele><time>2026-12-06T15:00:27Z</time></trkpt>
+      <trkpt lat="-36.824764" lon="-73.055394"><ele>15</ele><time>2026-12-06T15:00:28Z</time></trkpt>
+      <trkpt lat="-36.824704" lon="-73.055243"><ele>15</ele><time>2026-12-06T15:00:29Z</time></trkpt>
+      <trkpt lat="-36.824645" lon="-73.055092"><ele>15</ele><time>2026-12-06T15:00:30Z</time></trkpt>
+      <trkpt lat="-36.824585" lon="-73.054941"><ele>15</ele><time>2026-12-06T15:00:31Z</time></trkpt>
+      <trkpt lat="-36.824526" lon="-73.054789"><ele>15</ele><time>2026-12-06T15:00:32Z</time></trkpt>
+      <trkpt lat="-36.824466" lon="-73.054638"><ele>15</ele><time>2026-12-06T15:00:33Z</time></trkpt>
+      <trkpt lat="-36.824407" lon="-73.054487"><ele>15</ele><time>2026-12-06T15:00:34Z</time></trkpt>
+      <trkpt lat="-36.824347" lon="-73.054336"><ele>15</ele><time>2026-12-06T15:00:35Z</time></trkpt>
+      <trkpt lat="-36.824288" lon="-73.054185"><ele>15</ele><time>2026-12-06T15:00:36Z</time></trkpt>
+      <trkpt lat="-36.824228" lon="-73.054034"><ele>15</ele><time>2026-12-06T15:00:37Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

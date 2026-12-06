@@ -204,6 +204,55 @@ paths:
                 codigo: "CUENTA_BLOQUEADA"
                 mensaje: "Cuenta bloqueada temporalmente tras 5 intentos fallidos consecutivos. Intente más tarde."
 
+  /api/v1/auth/primer-acceso:
+    post:
+      tags:
+        - Autenticación y Sesión
+      summary: Cambio obligatorio de clave temporal en primer acceso
+      description: |
+        Permite a una cuenta recién creada con clave temporal establecer su contraseña definitiva
+        usando el `ticket_primer_acceso` emitido en `/api/v1/auth/login`.
+        Incrementa `version_sesion`, invalida la temporal, audita `usuario_cambiar_clave` y retorna una sesión JWT activa.
+      operationId: primerAcceso
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrimerAccesoRequest'
+      responses:
+        '200':
+          description: Contraseña actualizada y sesión JWT emitida.
+          headers:
+            Cache-Control:
+              description: Evita almacenamiento en caché de credenciales o tokens emitidos.
+              schema:
+                type: string
+                example: "no-store"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Ticket de primer acceso inválido, expirado o revocado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Cuenta inactiva o no autorizada para completar primer acceso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: La cuenta ya completó su cambio de clave inicial.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/auth/me:
     get:
       tags:
@@ -310,7 +359,12 @@ paths:
       tags:
         - Gestión de Usuarios
       summary: Crear una nueva cuenta de usuario municipal
-      description: Registra un nuevo funcionario con rol Inspector o Administrador. Requiere rol Administrador.
+      description: |
+        Registra una nueva cuenta municipal con rol `inspector`. Requiere rol Administrador.
+        - Crear cuentas con rol `administrador` vía API está bloqueado (`403`).
+        - Si se omite `clave`, se genera una clave temporal (almacenada solo como hash Argon2id),
+          se marca `requiere_cambio_clave=true` y se devuelve `clave_temporal` una única vez en el `201`
+          con `Cache-Control: no-store`.
       operationId: createUsuario
       security:
         - bearerAuth: []
@@ -323,18 +377,36 @@ paths:
       responses:
         '201':
           description: Usuario creado exitosamente.
+          headers:
+            Cache-Control:
+              description: Presente (`no-store`) cuando la respuesta incluye `clave_temporal`.
+              schema:
+                type: string
+                example: "no-store"
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UsuarioResponse'
+                $ref: '#/components/schemas/UsuarioCreateResponse'
         '400':
-          description: Datos inválidos o correo ya existente.
+          description: Datos inválidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: No autenticado o sesión revocada.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Permisos insuficientes.
+          description: Permisos insuficientes o intento de crear una cuenta con rol `administrador` vía API.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: El correo institucional ya se encuentra registrado.
           content:
             application/json:
               schema:
@@ -372,11 +444,14 @@ paths:
     patch:
       tags:
         - Gestión de Usuarios
-      summary: Modificar cuenta o estado de usuario
+      summary: Modificar estado de cuenta de inspector (baja lógica)
       description: |
-        Permite actualizar rol, reasignar contraseña o desactivar una cuenta.
+        Permite desactivar lógicamente una cuenta de `inspector` (incrementando `version_sesion` y auditando `usuario_desactivar`).
         Conforme a §5.1.3 y la Ley 21.719, las cuentas se desactivan (no se eliminan físicamente)
         para preservar la integridad del historial de inspecciones y auditoría.
+        Reglas de protección:
+        - Cambiar `rol`, enviar `clave_nueva` (exclusivo de `/api/v1/auth/primer-acceso`) o dar de baja una cuenta `administrador` responde `403`.
+        - Intentar reactivar una cuenta previamente desactivada responde `409`.
       operationId: updateUsuario
       security:
         - bearerAuth: []
@@ -399,14 +474,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/UsuarioResponse'
+        '401':
+          description: No autenticado o sesión revocada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Permisos insuficientes, intento de cambio de rol/clave por PATCH o baja de cuenta administradora.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Usuario no encontrado.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: Permisos insuficientes.
+        '409':
+          description: Conflicto de estado (p. ej. intento de reactivar una cuenta desactivada).
           content:
             application/json:
               schema:
@@ -950,6 +1037,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FichaInspeccionListResponse'
+        '401':
+          description: No autenticado o sesión revocada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
     post:
       tags:
@@ -1095,6 +1188,12 @@ paths:
       responses:
         '204':
           description: Ficha eliminada exitosamente.
+        '401':
+          description: No autenticado o sesión revocada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Solo el Administrador puede eliminar fichas (RB-11).
           content:
@@ -1445,28 +1544,55 @@ components:
           description: "Código TOTP de 6 dígitos para autenticación de dos factores (exigido a administradores según RNF-S-1)."
           example: "482910"
 
+    PrimerAccesoRequest:
+      type: object
+      required:
+        - ticket_primer_acceso
+        - clave_nueva
+      properties:
+        ticket_primer_acceso:
+          type: string
+          description: "Ticket firmado emitido por `/api/v1/auth/login` cuando `requiere_cambio_clave=true`."
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        clave_nueva:
+          type: string
+          format: password
+          minLength: 8
+          description: "Nueva contraseña definitiva del funcionario (mínimo 8 caracteres)."
+          example: "NuevaClaveSegura2026*"
+
     LoginResponse:
       type: object
       required:
-        - access_token
         - token_type
-        - expires_in
         - usuario
       properties:
         access_token:
           type: string
+          nullable: true
+          description: "JWT de sesión. Se omite (`null`) cuando `requiere_cambio_clave=true`."
           example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
         token_type:
           type: string
+          default: "bearer"
           example: "bearer"
         expires_in:
           type: integer
+          nullable: true
           description: "Tiempo de validez de la sesión en segundos (ej. 28800 = 8 horas)."
           example: 28800
         mfa_requerido:
           type: boolean
           default: false
           description: "Indica si se requiere validar el segundo factor de autenticación."
+        requiere_cambio_clave:
+          type: boolean
+          default: false
+          description: "Indica si la cuenta debe cambiar su clave temporal vía `/api/v1/auth/primer-acceso`."
+        ticket_primer_acceso:
+          type: string
+          nullable: true
+          description: "Ticket efímero de primer acceso (solo presente cuando `requiere_cambio_clave=true`)."
         usuario:
           $ref: '#/components/schemas/UsuarioResponse'
 
@@ -1477,7 +1603,8 @@ components:
         - correo
         - rol
         - activo
-        - fecha_creacion
+        - requiere_cambio_clave
+        - total_fichas
       properties:
         id_usuario:
           type: integer
@@ -1493,16 +1620,38 @@ components:
         activo:
           type: boolean
           example: true
+        requiere_cambio_clave:
+          type: boolean
+          default: false
+          description: "Indica si la cuenta tiene pendiente el cambio obligatorio de clave temporal."
+          example: false
+        total_fichas:
+          type: integer
+          minimum: 0
+          default: 0
+          description: "Cantidad total de fichas de inspección registradas por este usuario (incluyendo 0)."
+          example: 0
         fecha_creacion:
           type: string
           format: date-time
+          nullable: true
           example: "2026-10-15T09:00:00Z"
+
+    UsuarioCreateResponse:
+      allOf:
+        - $ref: '#/components/schemas/UsuarioResponse'
+        - type: object
+          properties:
+            clave_temporal:
+              type: string
+              nullable: true
+              description: "Clave temporal generada; se devuelve una única vez en la creación (`Cache-Control: no-store`)."
+              example: "Temp-9xK2mP4q!"
 
     UsuarioCreateRequest:
       type: object
       required:
         - correo
-        - clave
         - rol
       properties:
         correo:
@@ -1513,10 +1662,13 @@ components:
           type: string
           format: password
           minLength: 8
+          nullable: true
+          description: "Opcional. Si se omite, el backend genera una clave temporal y marca `requiere_cambio_clave=true`."
           example: "TempoPassword2026*"
         rol:
           type: string
           enum: [inspector, administrador]
+          description: "Solo `inspector` está permitido vía API (`administrador` responde `403`)."
           example: "inspector"
 
     UsuarioUpdateRequest:

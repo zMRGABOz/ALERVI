@@ -11,18 +11,25 @@ import cl.alervi.domain.model.Telemetria
 import cl.alervi.domain.model.UmbralAlertaSeveridad
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.tan
 
 /**
  * Caso de uso PURO de evaluación de alertas de proximidad (RF-8).
  *
- * Reglas aplicadas (E1 §6):
+ * Reglas aplicadas (E1 §6 y bitácora ADR):
  * - **RB-13 (activación)**: ubicación válida (antigüedad ≤ 5 s y precisión
  *   ≤ 30 m), velocidad instantánea ≥ 1,38 m/s (≈ 5 km/h), trayectoria en
- *   dirección de acercamiento (producto escalar > 0) y TTC ≤ 12 s.
- *   Ante producto escalar nulo o negativo NO se evalúa la división.
+ *   dirección de acercamiento dentro del corredor lateral y TTC ≤ 12 s.
+ * - **ADR-006 (corredor lateral de trayectoria)**: descompone el desplazamiento
+ *   relativo en avance longitudinal ($d_\parallel$) y desvío perpendicular
+ *   ($d_\perp$), exigiendo $d_\parallel > \varepsilon$ y
+ *   $d_\perp \le \min(W_{\max}, W_0 + d_\parallel \tan \alpha)$ para suprimir
+ *   falsas alarmas en calles paralelas o bocacalles oblicuas.
  * - **RB-14 (repetición y concurrencia)**: máximo 1 aviso por punto por
  *   sesión; entre varios elegibles se selecciona el de menor TTC y, ante
  *   empate, el de menor id_punto.
@@ -31,33 +38,36 @@ import kotlin.math.sin
  *   recorrido (`RD-04`).
  *
  * Magnitudes en UTM 18S (RD-06, RNF-C-4): nunca grados tratados como metros.
- *
- * Se usa tal cual en el flavor `mock` y como motor primario *Local-First* del
- * cliente en el flavor `local` (ADR-004, R-8).
  */
 @Singleton
 class EvaluarProximidadUseCase
     @Inject
     constructor() {
 
-        private data class Elegible(val punto: PuntoCritico, val distanciaM: Double, val ttcS: Double)
+        private data class CandidatoProyectado(
+            val punto: PuntoCritico,
+            val este: Double,
+            val norte: Double,
+        )
+
+        private data class Elegible(
+            val punto: PuntoCritico,
+            val distanciaM: Double,
+            val ttcS: Double,
+        )
 
         private companion object {
-        /**
-         * Avance mínimo (en metros) sobre la trayectoria para considerar que hay
-         * acercamiento: por debajo de 1 mm el producto escalar se trata como NULO
-         * (ruido numérico de la proyección; RB-13: nulo o negativo ⇒ no se divide).
-         */
-        const val EPSILON_AVANCE_M: Double = 1e-3
+            /**
+             * Avance mínimo (en metros) sobre la trayectoria para considerar que hay
+             * acercamiento: por debajo de 1 mm se trata como avance nulo.
+             */
+            const val EPSILON_AVANCE_M: Double = 1e-3
+
+            val TAN_ENSANCHE: Double = tan(Math.toRadians(AlertCheckConstants.CORREDOR_ENSANCHE_GRADOS))
         }
+
         /**
-         * Evalúa la telemetría vigente contra los puntos candidatos.
-         *
-         * @param telemetria posición/velocidad instantáneos (RNF-S-8: solo en memoria).
-         * @param puntos candidatos (p. ej., caché local de puntos públicos, R-8).
-         * @param puntosYaAdvertidos ids ya advertidos en la sesión (RB-14).
-         * @param ahoraMs reloj de referencia para validar antigüedad (inyectable para pruebas).
-         * @param umbralSeveridad filtro pre-viaje de severidad (por defecto [UmbralAlertaSeveridad.TODOS]).
+         * Evalúa la telemetría vigente contra la lista completa de puntos.
          */
         fun evaluar(
             telemetria: Telemetria,
@@ -66,26 +76,8 @@ class EvaluarProximidadUseCase
             ahoraMs: Long,
             umbralSeveridad: UmbralAlertaSeveridad = UmbralAlertaSeveridad.TODOS,
         ): EvaluacionAlerta {
-            // --- RB-13: validez de la ubicación -------------------------------
-            val antiguedadMs = ahoraMs - telemetria.timestampMs
-            if (antiguedadMs > AlertCheckConstants.MAX_ANTIGUEDAD_MS) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.TELEMETRIA_OBSOLETA)
-            }
-            // Precisión: sin dato de precisión no hay evidencia de validez → se suprime.
-            val precision = telemetria.precisionM
-            if (precision == null || precision > AlertCheckConstants.MAX_PRECISION_M) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.BAJA_PRECISION_GPS)
-            }
-            if (telemetria.velocidadMps < AlertCheckConstants.MIN_VELOCIDAD_MPS) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_VELOCIDAD_BAJA)
-            }
-            // Sin rumbo no es posible verificar dirección de acercamiento.
-            val rumbo = telemetria.rumboGrados
-            if (rumbo == null) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE)
-            }
+            validarTelemetria(telemetria, ahoraMs)?.let { return EvaluacionAlerta.Suprimida(it) }
 
-            // --- Candidatura por severidad (ADR-005) y sesión (RB-14) ----------
             val puntosSeveridad = puntos.filter { umbralSeveridad.incluye(it.nivelRiesgo) }
             if (puntosSeveridad.isEmpty()) {
                 return EvaluacionAlerta.Suprimida(MotivoSupresion.SIN_PUNTOS_EN_RANGO)
@@ -95,60 +87,18 @@ class EvaluarProximidadUseCase
                 return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_PUNTO_YA_ADVERTIDO)
             }
 
-            // --- Cinemática en UTM 18S (RD-06/RNF-C-4) ------------------------
             val usuario = ProyeccionUtm18S.proyectar(telemetria.longitud, telemetria.latitud)
-            val rumboRad = Math.toRadians(rumbo)
-            // Vector velocidad: x = Este, y = Norte (rumbo 0° = Norte, 90° = Este).
-            val vx = telemetria.velocidadMps * sin(rumboRad)
-            val vy = telemetria.velocidadMps * cos(rumboRad)
-
-            var enDireccionDeAcercamiento = 0
-            val convergentes = mutableListOf<Elegible>()
-            for (punto in noAdvertidos) {
-                val p = ProyeccionUtm18S.proyectar(punto.longitud, punto.latitud)
-                val relX = p.este - usuario.este
-                val relY = p.norte - usuario.norte
-                // Producto escalar velocidad · desplazamiento relativo.
-                val productoEscalar = vx * relX + vy * relY
-                // RB-13: producto escalar nulo o negativo ⇒ NO se divide.
-                // Tolerancia numérica: el caso exactamente perpendicular es indistinguible
-                // del ruido de proyección (~1e-4 m); se trata como nulo todo avance
-                // sobre la trayectoria menor a 1 mm (EPSILON_AVANCE_M).
-                val distancia = hypot(relX, relY)
-                if (productoEscalar <= telemetria.velocidadMps * EPSILON_AVANCE_M) continue
-                enDireccionDeAcercamiento++
-                // TTC = tiempo de arribo al punto a la velocidad instantánea.
-                // Se usa la distancia real (no solo la proyección sobre el rumbo):
-                // un punto lateral a 400 m no se alcanza en 12 s aunque su
-                // proyección longitudinal sea corta (RB-13, TC-23).
-                val ttc = distancia / telemetria.velocidadMps
-                if (ttc > AlertCheckConstants.MAX_TTC_S) continue
-                convergentes += Elegible(punto, distancia, ttc)
-            }
-
-            if (convergentes.isEmpty()) {
-                // Había candidatos no advertidos pero ninguno alertó a tiempo:
-                // si alguno convergía pero excedía TTC, domina TTC > 12 s;
-                // si todos divergían (o eran perpendiculares), trayectoria divergente.
-                val motivo =
-                    if (enDireccionDeAcercamiento > 0) {
-                        MotivoSupresion.SUPRIMIDO_TTC_MAYOR_12S
-                    } else {
-                        MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE
-                    }
-                return EvaluacionAlerta.Suprimida(motivo)
-            }
-
-            // --- RB-14: menor TTC; empate ⇒ menor id_punto --------------------
-            val elegido =
-                convergentes
-                    .sortedWith(
-                        compareBy<Elegible> { it.ttcS }.thenBy { it.punto.idPunto },
-                    ).first()
-
-            return EvaluacionAlerta.ConAlerta(
-                alerta = elegido.punto.comoAlerta(elegido.distanciaM, elegido.ttcS),
-                calculadaEnCliente = true,
+            val candidatos =
+                noAdvertidos.asSequence().map { punto ->
+                    val utm = ProyeccionUtm18S.proyectar(punto.longitud, punto.latitud)
+                    CandidatoProyectado(punto, utm.este, utm.norte)
+                }
+            return evaluarSobreCandidatos(
+                usuarioEste = usuario.este,
+                usuarioNorte = usuario.norte,
+                velocidadMps = telemetria.velocidadMps,
+                rumboGrados = telemetria.rumboGrados!!,
+                candidatos = candidatos,
             )
         }
 
@@ -165,21 +115,8 @@ class EvaluarProximidadUseCase
             ahoraMs: Long,
             umbralSeveridad: UmbralAlertaSeveridad = UmbralAlertaSeveridad.TODOS,
         ): EvaluacionAlerta {
-            val antiguedadMs = ahoraMs - telemetria.timestampMs
-            if (antiguedadMs > AlertCheckConstants.MAX_ANTIGUEDAD_MS) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.TELEMETRIA_OBSOLETA)
-            }
-            val precision = telemetria.precisionM
-            if (precision == null || precision > AlertCheckConstants.MAX_PRECISION_M) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.BAJA_PRECISION_GPS)
-            }
-            if (telemetria.velocidadMps < AlertCheckConstants.MIN_VELOCIDAD_MPS) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_VELOCIDAD_BAJA)
-            }
-            val rumbo = telemetria.rumboGrados
-            if (rumbo == null) {
-                return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE)
-            }
+            validarTelemetria(telemetria, ahoraMs)?.let { return EvaluacionAlerta.Suprimida(it) }
+
             if (grilla.totalPuntos == 0) {
                 return EvaluacionAlerta.Suprimida(MotivoSupresion.SIN_PUNTOS_EN_RANGO)
             }
@@ -198,27 +135,83 @@ class EvaluarProximidadUseCase
                 return EvaluacionAlerta.Suprimida(MotivoSupresion.SUPRIMIDO_PUNTO_YA_ADVERTIDO)
             }
 
-            val rumboRad = Math.toRadians(rumbo)
-            val vx = telemetria.velocidadMps * sin(rumboRad)
-            val vy = telemetria.velocidadMps * cos(rumboRad)
+            val candidatos =
+                noAdvertidos.asSequence().map { punto ->
+                    CandidatoProyectado(punto.punto, punto.este, punto.norte)
+                }
+            return evaluarSobreCandidatos(
+                usuarioEste = usuario.este,
+                usuarioNorte = usuario.norte,
+                velocidadMps = telemetria.velocidadMps,
+                rumboGrados = telemetria.rumboGrados!!,
+                candidatos = candidatos,
+            )
+        }
 
-            var enDireccionDeAcercamiento = 0
+        private fun validarTelemetria(
+            telemetria: Telemetria,
+            ahoraMs: Long,
+        ): MotivoSupresion? {
+            val antiguedadMs = ahoraMs - telemetria.timestampMs
+            if (antiguedadMs > AlertCheckConstants.MAX_ANTIGUEDAD_MS) {
+                return MotivoSupresion.TELEMETRIA_OBSOLETA
+            }
+            val precision = telemetria.precisionM
+            if (precision == null || precision > AlertCheckConstants.MAX_PRECISION_M) {
+                return MotivoSupresion.BAJA_PRECISION_GPS
+            }
+            if (telemetria.velocidadMps < AlertCheckConstants.MIN_VELOCIDAD_MPS) {
+                return MotivoSupresion.SUPRIMIDO_VELOCIDAD_BAJA
+            }
+            if (telemetria.rumboGrados == null) {
+                return MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE
+            }
+            return null
+        }
+
+        private fun evaluarSobreCandidatos(
+            usuarioEste: Double,
+            usuarioNorte: Double,
+            velocidadMps: Double,
+            rumboGrados: Double,
+            candidatos: Sequence<CandidatoProyectado>,
+        ): EvaluacionAlerta {
+            val rumboRad = Math.toRadians(rumboGrados)
+            // Vector unitario de movimiento: x = Este, y = Norte (0 = Norte, 90 = Este).
+            val ux = sin(rumboRad)
+            val uy = cos(rumboRad)
+
+            var enCorredorDeAcercamiento = 0
             val convergentes = mutableListOf<Elegible>()
-            for (candidato in noAdvertidos) {
-                val relX = candidato.este - usuario.este
-                val relY = candidato.norte - usuario.norte
-                val productoEscalar = vx * relX + vy * relY
+            for (candidato in candidatos) {
+                val relX = candidato.este - usuarioEste
+                val relY = candidato.norte - usuarioNorte
+
+                // Descomposición ortogonal respecto al rumbo (ADR-006 / SAE J2945/1):
+                // avance longitudinal (along-track) y desvío lateral (cross-track).
+                val avanceLongitudinalM = ux * relX + uy * relY
+                if (avanceLongitudinalM <= EPSILON_AVANCE_M) continue
+
+                val desvioLateralM = abs(ux * relY - uy * relX)
+                val semianchoCorredorM =
+                    min(
+                        AlertCheckConstants.CORREDOR_SEMIANCHO_MAX_M,
+                        AlertCheckConstants.CORREDOR_SEMIANCHO_BASE_M +
+                            avanceLongitudinalM * TAN_ENSANCHE,
+                    )
+                if (desvioLateralM > semianchoCorredorM) continue
+
+                enCorredorDeAcercamiento++
+                // TTC con distancia euclidiana completa (no solo proyección longitudinal).
                 val distancia = hypot(relX, relY)
-                if (productoEscalar <= telemetria.velocidadMps * EPSILON_AVANCE_M) continue
-                enDireccionDeAcercamiento++
-                val ttc = distancia / telemetria.velocidadMps
+                val ttc = distancia / velocidadMps
                 if (ttc > AlertCheckConstants.MAX_TTC_S) continue
                 convergentes += Elegible(candidato.punto, distancia, ttc)
             }
 
             if (convergentes.isEmpty()) {
                 val motivo =
-                    if (enDireccionDeAcercamiento > 0) {
+                    if (enCorredorDeAcercamiento > 0) {
                         MotivoSupresion.SUPRIMIDO_TTC_MAYOR_12S
                     } else {
                         MotivoSupresion.SUPRIMIDO_TRAYECTORIA_DIVERGENTE
@@ -226,6 +219,7 @@ class EvaluarProximidadUseCase
                 return EvaluacionAlerta.Suprimida(motivo)
             }
 
+            // --- RB-14: menor TTC; empate -> menor id_punto --------------------
             val elegido =
                 convergentes
                     .sortedWith(
@@ -242,9 +236,7 @@ class EvaluarProximidadUseCase
             distanciaM: Double,
             ttcS: Double,
         ): AlertaProximidad {
-            val distanciaRedondeada = (distanciaM / 10.0).toInt() * 10 // mensaje breve a golpe de vista
-            // patron_sonoro (openapi AlertDetail): representación del cliente
-            // para el cálculo local (CRITICO→urgente, ALTO→precaución, resto→tono corto).
+            val distanciaRedondeada = (distanciaM / 10.0).toInt() * 10
             val patron =
                 when (nivelRiesgo) {
                     NivelRiesgo.CRITICO -> PatronSonoro.BEEP_URGENTE

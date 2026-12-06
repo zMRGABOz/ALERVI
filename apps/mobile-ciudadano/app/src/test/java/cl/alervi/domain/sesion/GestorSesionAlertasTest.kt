@@ -61,6 +61,26 @@ class GestorSesionAlertasTest {
         gestor.activar()
         assertTrue(gestor.idSesion() != primera)
         assertTrue(gestor.advertidos().isEmpty())
+        assertTrue(gestor.advertidosFlujo.value.isEmpty())
+        assertTrue(gestor.registrarAdvertido(101))
+        assertEquals(setOf(101), gestor.advertidosFlujo.value)
+    }
+
+    @Test
+    fun `reiniciar limpia puntos advertidos en sesion activa y no hace nada si esta inactiva`() {
+        assertFalse(gestor.reiniciar())
+
+        gestor.activar()
+        val idOriginal = gestor.idSesion()
+        assertTrue(gestor.registrarAdvertido(101))
+        assertTrue(gestor.registrarAdvertido(202))
+        assertEquals(setOf(101, 202), gestor.advertidosFlujo.value)
+
+        assertTrue(gestor.reiniciar())
+        assertNotNull(gestor.idSesion())
+        assertTrue(gestor.idSesion() != idOriginal)
+        assertTrue(gestor.advertidos().isEmpty())
+        assertTrue(gestor.advertidosFlujo.value.isEmpty())
         assertTrue(gestor.registrarAdvertido(101))
     }
 }

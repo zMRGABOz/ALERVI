@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const VALID_1X1_PNG_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
-test.describe("Flujo E2E Real (API + Supabase): Login -> Ranking -> Terreno con Foto", () => {
+test.describe("Flujo E2E Real (API + PostGIS): Login -> Ranking -> Terreno con Foto", () => {
   test.skip(
     process.env.NEXT_PUBLIC_API_MODE !== "api",
     "Solo se ejecuta cuando NEXT_PUBLIC_API_MODE=api con backend activo.",
@@ -85,10 +85,22 @@ test.describe("Flujo E2E Real (API + Supabase): Login -> Ranking -> Terreno con 
       .getByRole("button", { name: /Registrar Ficha de Inspección/i })
       .click();
 
-    // 4. Confirmar que la ficha creada aparece en el historial real
+    // 4. Confirmar que la ficha y su fotografía persisten en el historial real
     const fichaCreada = page
       .getByTestId(/^ficha-item-\d+$/)
       .filter({ hasText: notaUnica });
     await expect(fichaCreada).toHaveCount(1, { timeout: 20_000 });
+
+    await fichaCreada.getByRole("button", { name: /^Ficha #\d+/ }).click();
+    const enlaceFoto = fichaCreada.getByRole("link", {
+      name: /^Fotografía #1 \(ID \d+\)$/,
+    });
+    await expect(enlaceFoto).toBeVisible();
+    const fotoHref = await enlaceFoto.getAttribute("href");
+    expect(fotoHref).toBeTruthy();
+
+    const fotoResp = await page.request.get(fotoHref!);
+    expect(fotoResp.status()).toBe(200);
+    expect(fotoResp.headers()["content-type"] ?? "").toMatch(/^image\//);
   });
 });

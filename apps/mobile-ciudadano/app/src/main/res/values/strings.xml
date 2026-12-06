@@ -58,6 +58,15 @@
     <string name="configuracion_umbral_todos">Todos los niveles</string>
     <string name="configuracion_umbral_todos_detalle">Emite avisos para puntos de riesgo Crítico, Alto, Medio y Bajo.</string>
     <string name="configuracion_umbral_nota_rb6">Filtrar avisos oculta puntos de menor prioridad relativa; la ausencia de alerta no certifica que la vía sea segura (RB-6).</string>
+    <string name="configuracion_atenuar_advertidos_titulo">Atenuar puntos ya advertidos</string>
+    <string name="configuracion_atenuar_advertidos_detalle">Muestra en gris en el mapa los puntos que ya emitieron aviso en la sesión actual.</string>
+    <string name="configuracion_sesion_advertidos_ninguno">Sin puntos advertidos en la sesión actual.</string>
+    <plurals name="configuracion_sesion_advertidos_conteo">
+        <item quantity="one">%1$d punto ya advertido en la sesión actual.</item>
+        <item quantity="other">%1$d puntos ya advertidos en la sesión actual.</item>
+    </plurals>
+    <string name="configuracion_reiniciar_sesion_boton">Reiniciar puntos advertidos</string>
+    <string name="configuracion_reiniciar_sesion_detalle">Limpia de memoria los avisos emitidos en esta sesión para volver a evaluarlos sin reiniciar la app (RB-14).</string>
     <string name="configuracion_privacidad">Política de privacidad</string>
     <string name="configuracion_seccion_sobre">Sobre ALERVI</string>
 

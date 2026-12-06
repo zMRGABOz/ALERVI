@@ -9,9 +9,8 @@ import hashlib
 import hmac
 import json
 import logging
-import threading
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -21,25 +20,12 @@ from app.core.database import get_db
 from app.core.persistence import persistent
 from app.models.db_models import Usuario
 
-try:
-    from sqlalchemy.orm import Session as _SASession
-except ImportError:
-    _SASession = object  # type: ignore
-
 logger = logging.getLogger("alervi.security")
-
-_ACTIVE_USER_CACHE: Dict[int, Tuple[float, str, str, bool]] = {}
-_ACTIVE_USER_CACHE_LOCK = threading.Lock()
-_ACTIVE_USER_TTL_SECONDS = 30.0
 
 
 def invalidate_user_cache(id_usuario: Optional[int] = None) -> None:
-    """Invalida el caché en memoria de cuentas activas (un usuario o todas)."""
-    with _ACTIVE_USER_CACHE_LOCK:
-        if id_usuario is None:
-            _ACTIVE_USER_CACHE.clear()
-        else:
-            _ACTIVE_USER_CACHE.pop(id_usuario, None)
+    """No-op mantenido por compatibilidad: la validación de sesión consulta la BD en cada request."""
+    return None
 
 
 # Esquema de seguridad Bearer para OpenAPI y FastAPI
@@ -203,8 +189,18 @@ def create_access_token(
     return f"{header_b64}.{payload_b64}.{sig_b64}"
 
 
-def decode_access_token(token: str) -> Dict[str, Any]:
-    """Valida y decodifica un token JWT Bearer."""
+def create_first_access_ticket(
+    data: Dict[str, Any], expires_delta_seconds: int = 900
+) -> str:
+    """Crea un ticket JWT efímero exclusivo para /api/v1/auth/primer-acceso."""
+    payload = data.copy()
+    payload["tipo"] = "primer_acceso"
+    payload["version_sesion"] = int(data.get("version_sesion", 0))
+    return create_access_token(payload, expires_delta_seconds=expires_delta_seconds)
+
+
+def _decode_jwt_payload(token: str) -> Dict[str, Any]:
+    """Valida firma HS256, vencimiento e identidad base de un JWT."""
     if not token:
         raise ValueError("Token vacío")
 
@@ -247,6 +243,27 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     if payload.get("rol") not in ("inspector", "administrador"):
         raise ValueError("Rol JWT inválido")
 
+    if "version_sesion" in payload:
+        vs = payload.get("version_sesion")
+        if type(vs) is not int or vs < 0:
+            raise ValueError("Versión de sesión JWT inválida")
+
+    return payload
+
+
+def decode_access_token(token: str) -> Dict[str, Any]:
+    """Valida y decodifica un token JWT Bearer de sesión normal."""
+    payload = _decode_jwt_payload(token)
+    if payload.get("tipo") == "primer_acceso":
+        raise ValueError("Ticket de primer acceso no válido como token de sesión")
+    return payload
+
+
+def decode_first_access_ticket(token: str) -> Dict[str, Any]:
+    """Valida y decodifica un ticket efímero de primer acceso."""
+    payload = _decode_jwt_payload(token)
+    if payload.get("tipo") != "primer_acceso":
+        raise ValueError("El token no corresponde a un ticket de primer acceso")
     return payload
 
 
@@ -278,38 +295,31 @@ def get_current_user(
 @persistent
 def _active_user(db, claims: Dict[str, Any]) -> Dict[str, Any]:
     uid = claims["id_usuario"]
-    use_cache = _SASession is not object and isinstance(db, _SASession)
-    now = time.monotonic()
-
-    if use_cache:
-        with _ACTIVE_USER_CACHE_LOCK:
-            cached = _ACTIVE_USER_CACHE.get(uid)
-        if cached is not None and now < cached[0]:
-            _, correo_db, rol_db, activo_db = cached
-            if not activo_db or correo_db != claims.get("correo"):
-                raise HTTPException(
-                    401,
-                    "La cuenta de la sesión ya no está disponible.",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-            return {**claims, "rol": rol_db}
-
     user = db.query(Usuario).filter(Usuario.id_usuario == uid).first()
-    if use_cache and user is not None:
-        with _ACTIVE_USER_CACHE_LOCK:
-            _ACTIVE_USER_CACHE[uid] = (
-                now + _ACTIVE_USER_TTL_SECONDS,
-                user.correo,
-                user.rol,
-                bool(user.activo),
-            )
     if not user or not user.activo or user.correo != claims.get("correo"):
         raise HTTPException(
-            401,
-            "La cuenta de la sesión ya no está disponible.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="La cuenta de la sesión ya no está disponible.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return {**claims, "rol": user.rol}
+
+    token_version = claims.get("version_sesion", 0)
+    db_version = int(getattr(user, "version_sesion", 0) or 0)
+    if token_version != db_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="La sesión fue revocada. Inicie sesión nuevamente.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if bool(getattr(user, "requiere_cambio_clave", False)):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Debe completar el cambio obligatorio de clave en primer acceso.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return {**claims, "rol": user.rol, "version_sesion": db_version}
 
 
 def require_admin(

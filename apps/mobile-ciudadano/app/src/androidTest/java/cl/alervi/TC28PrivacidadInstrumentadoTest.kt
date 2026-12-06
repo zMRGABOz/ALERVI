@@ -20,8 +20,8 @@ import java.io.FileNotFoundException
 @HiltAndroidTest
 class TC28PrivacidadInstrumentadoTest : PruebaInstrumentadaBase() {
 
-    private val latitudSintetica = -36.8283456
-    private val longitudSintetica = -73.0543456
+    private val latitudSintetica = -36.8201379
+    private val longitudSintetica = -73.0458379
 
     @Test
     fun tc28_coordenadasNoAparecenEnLogcatNiEnArchivos() {
@@ -32,7 +32,7 @@ class TC28PrivacidadInstrumentadoTest : PruebaInstrumentadaBase() {
                 latitud = latitudSintetica,
                 longitud = longitudSintetica,
                 velocidadMps = 15f,
-                rumboGrados = 0f,
+                rumboGrados = 90f,
             ),
         )
 
@@ -51,11 +51,11 @@ class TC28PrivacidadInstrumentadoTest : PruebaInstrumentadaBase() {
         val logcat = Prueba.logcatDeLaApp()
         assertFalse(
             "RNF-S-8: la longitud no debe aparecer en Logcat",
-            logcat.contains("0543456"),
+            logcat.contains("0458379"),
         )
         assertFalse(
             "RNF-S-8: la latitud no debe aparecer en Logcat",
-            logcat.contains("8283456"),
+            logcat.contains("8201379"),
         )
 
         val archivos = Prueba.archivosDeLaApp()
@@ -72,11 +72,11 @@ class TC28PrivacidadInstrumentadoTest : PruebaInstrumentadaBase() {
                 }
             assertFalse(
                 "RNF-S-8: ${archivo.name} no debe contener la longitud",
-                contenido.contains("0543456"),
+                contenido.contains("0458379"),
             )
             assertFalse(
                 "RNF-S-8: ${archivo.name} no debe contener la latitud",
-                contenido.contains("8283456"),
+                contenido.contains("8201379"),
             )
         }
 
@@ -89,7 +89,7 @@ class TC28PrivacidadInstrumentadoTest : PruebaInstrumentadaBase() {
         val textoNotificacion = notificacion!!.notification.extras?.toString().orEmpty()
         assertFalse(
             "RNF-S-8: la notificación no debe contener coordenadas",
-            textoNotificacion.contains("0543456") || textoNotificacion.contains("8283456"),
+            textoNotificacion.contains("0458379") || textoNotificacion.contains("8201379"),
         )
     }
 }

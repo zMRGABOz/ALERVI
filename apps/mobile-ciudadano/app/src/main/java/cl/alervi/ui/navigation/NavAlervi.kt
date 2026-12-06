@@ -88,6 +88,8 @@ private fun ContenidoApp(
     val permiso by appVm.permisoUbicacion.collectAsStateWithLifecycle()
     val alertasActivas by appVm.alertasActivas.collectAsStateWithLifecycle()
     val umbralSeveridad by appVm.umbralSeveridad.collectAsStateWithLifecycle()
+    val atenuarPuntosAdvertidos by appVm.atenuarPuntosAdvertidos.collectAsStateWithLifecycle()
+    val puntosAdvertidos by appVm.puntosAdvertidos.collectAsStateWithLifecycle()
     val alerta by appVm.alertaActual.collectAsStateWithLifecycle()
 
     // Estado real del permiso al abrir o retomar la app (TC-27): no se vuelve a
@@ -212,6 +214,8 @@ private fun ContenidoApp(
                             // TC-27: el punto azul y el botón "Mi ubicación"
                             // solo existen con permiso vigente.
                             permisoUbicacionConcedido = permiso == EstadoPermisoUbicacion.CONCEDIDO,
+                            puntosAdvertidos = puntosAdvertidos,
+                            atenuarPuntosAdvertidos = atenuarPuntosAdvertidos,
                         )
                     }
 
@@ -233,6 +237,8 @@ private fun ContenidoApp(
                                     alertasActivas = alertasActivas,
                                     consentimiento = consentimiento,
                                     umbralSeveridad = umbralSeveridad,
+                                    atenuarPuntosAdvertidos = atenuarPuntosAdvertidos,
+                                    cantidadPuntosAdvertidos = puntosAdvertidos.size,
                                 ),
                             onAlternarAlertas = { activar ->
                                 if (activar) {
@@ -246,6 +252,12 @@ private fun ContenidoApp(
                             onVolver = { navegador.popBackStack() },
                             onCambiarUmbralSeveridad = { umbral ->
                                 appVm.actualizarUmbralSeveridad(umbral)
+                            },
+                            onAlternarAtenuarAdvertidos = { atenuar ->
+                                appVm.actualizarAtenuarPuntosAdvertidos(atenuar)
+                            },
+                            onReiniciarSesionAlertas = {
+                                appVm.reiniciarSesionAlertas()
                             },
                         )
                     }
