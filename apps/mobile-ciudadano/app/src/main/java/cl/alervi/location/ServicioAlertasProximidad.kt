@@ -79,6 +79,8 @@ class ServicioAlertasProximidad : Service() {
 
     private val alcance = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val rastreadorRumbo = cl.alervi.domain.usecase.RastreadorRumboTerreno()
+
     private var evaluacionActiva: Job? = null
 
     private var despertar: PowerManager.WakeLock? = null
@@ -114,6 +116,7 @@ class ServicioAlertasProximidad : Service() {
         evaluacionActiva?.cancel()
         evaluacionActiva = null
         alcance.cancel()
+        rastreadorRumbo.limpiar()
         liberarDespertar()
         super.onDestroy()
     }
@@ -127,7 +130,7 @@ class ServicioAlertasProximidad : Service() {
                 return@collect
             }
 
-            val telemetria = ubicacion.aTelemetria(idSesion)
+            val telemetria = ubicacion.aTelemetria(idSesion, rastreadorRumbo)
             val resultado =
                 runCatching {
                     alertasRepository.evaluar(
@@ -360,13 +363,28 @@ class ServicioAlertasProximidad : Service() {
  * Traducción de la muestra de GPS a la telemetría del contrato
  * `AlertCheckRequest`. Solo existe en memoria (RNF-S-8).
  */
-private fun Location.aTelemetria(idSesion: String): Telemetria =
-    Telemetria(
+private fun Location.aTelemetria(
+    idSesion: String,
+    rastreadorRumbo: cl.alervi.domain.usecase.RastreadorRumboTerreno,
+): Telemetria {
+    val ts = if (time > 0L) time else System.currentTimeMillis()
+    val rumbo =
+        rastreadorRumbo.resolverRumbo(
+            longitud = longitude,
+            latitud = latitude,
+            timestampMs = ts,
+            tieneRumbo = hasBearing(),
+            rumboGrados = bearing.toDouble(),
+            tienePrecisionRumbo = hasBearingAccuracy(),
+            precisionRumboGrados = bearingAccuracyDegrees,
+        )
+    return Telemetria(
         idSesion = idSesion,
         latitud = latitude,
         longitud = longitude,
         velocidadMps = if (hasSpeed()) speed.toDouble() else 0.0,
-        rumboGrados = if (hasBearing()) bearing.toDouble() else null,
+        rumboGrados = rumbo,
         precisionM = if (hasAccuracy()) accuracy.toDouble() else null,
-        timestampMs = if (time > 0L) time else System.currentTimeMillis(),
+        timestampMs = ts,
     )
+}
