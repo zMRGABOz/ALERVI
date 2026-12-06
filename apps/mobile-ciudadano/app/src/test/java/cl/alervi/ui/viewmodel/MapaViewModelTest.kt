@@ -75,23 +75,48 @@ class MapaViewModelTest {
     }
 
     @Test
-    fun `seleccionarFiltroNivel filtra puntos por severidad y alterna a Todos al repetir`() {
+    fun `seleccionarFiltroNivel permite multifiltro acumulativo y restablece a Todos`() {
         val pCritico = punto(101).copy(nivelRiesgo = NivelRiesgo.CRITICO)
         val pAlto = punto(102).copy(nivelRiesgo = NivelRiesgo.ALTO)
-        val pBajo = punto(103).copy(nivelRiesgo = NivelRiesgo.BAJO)
-        val vm = MapaViewModel(FakePuntosRepository(Result.success(listOf(pCritico, pAlto, pBajo))))
+        val pMedio = punto(103).copy(nivelRiesgo = NivelRiesgo.MEDIO)
+        val pBajo = punto(104).copy(nivelRiesgo = NivelRiesgo.BAJO)
+        val vm =
+            MapaViewModel(
+                FakePuntosRepository(Result.success(listOf(pCritico, pAlto, pMedio, pBajo))),
+            )
 
         vm.seleccionarFiltroNivel(NivelRiesgo.CRITICO)
-        val filtrado = vm.estado.value as EstadoMapa.Listo
-        assertEquals(NivelRiesgo.CRITICO, filtrado.filtroNivel)
-        assertEquals(listOf(101), filtrado.puntos.map { it.idPunto })
-        assertEquals(3, filtrado.puntosTotales.size)
+        val soloCritico = vm.estado.value as EstadoMapa.Listo
+        assertEquals(setOf(NivelRiesgo.CRITICO), soloCritico.filtrosNivel)
+        assertEquals(listOf(101), soloCritico.puntos.map { it.idPunto })
+        assertEquals(4, soloCritico.puntosTotales.size)
 
-        // Al volver a tocar el mismo nivel, restablece a Todos (null)
+        // Agregar ALTO mantiene CRITICO + ALTO activos en conjunto
+        vm.seleccionarFiltroNivel(NivelRiesgo.ALTO)
+        val criticoYAlto = vm.estado.value as EstadoMapa.Listo
+        assertEquals(setOf(NivelRiesgo.CRITICO, NivelRiesgo.ALTO), criticoYAlto.filtrosNivel)
+        assertEquals(listOf(101, 102), criticoYAlto.puntos.map { it.idPunto })
+
+        // Quitar CRITICO deja solo ALTO
         vm.seleccionarFiltroNivel(NivelRiesgo.CRITICO)
+        val soloAlto = vm.estado.value as EstadoMapa.Listo
+        assertEquals(setOf(NivelRiesgo.ALTO), soloAlto.filtrosNivel)
+        assertEquals(listOf(102), soloAlto.puntos.map { it.idPunto })
+
+        // Seleccionar todos los niveles normaliza a Todos (emptySet)
+        vm.seleccionarFiltroNivel(NivelRiesgo.CRITICO)
+        vm.seleccionarFiltroNivel(NivelRiesgo.MEDIO)
+        vm.seleccionarFiltroNivel(NivelRiesgo.BAJO)
+        val todosPorCompletitud = vm.estado.value as EstadoMapa.Listo
+        assertEquals(emptySet<NivelRiesgo>(), todosPorCompletitud.filtrosNivel)
+        assertEquals(4, todosPorCompletitud.puntos.size)
+
+        // Pulsar Todos (null) limpia cualquier filtro activo
+        vm.seleccionarFiltroNivel(NivelRiesgo.MEDIO)
+        vm.seleccionarFiltroNivel(null)
         val restablecido = vm.estado.value as EstadoMapa.Listo
-        assertEquals(null, restablecido.filtroNivel)
-        assertEquals(3, restablecido.puntos.size)
+        assertEquals(emptySet<NivelRiesgo>(), restablecido.filtrosNivel)
+        assertEquals(4, restablecido.puntos.size)
     }
 
     private fun punto(id: Int) =
