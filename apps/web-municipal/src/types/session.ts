@@ -1,11 +1,11 @@
 import type { components } from "./api.generated";
 
-export type SessionUser = Omit<components["schemas"]["UsuarioResponse"], "fecha_creacion"> & {
+export type SessionUser = Pick<components["schemas"]["UsuarioResponse"], "id_usuario" | "correo" | "rol" | "activo"> & {
   // El backend puede no informar esta fecha; no se inventa una al autenticar.
   fecha_creacion: string | null;
 };
 export type SessionRole = SessionUser["rol"];
-export type SessionStatus = "initializing" | "anonymous" | "available";
+export type SessionStatus = "initializing" | "anonymous" | "first-access" | "available";
 
 type SessionBase = {
   usuario: SessionUser;

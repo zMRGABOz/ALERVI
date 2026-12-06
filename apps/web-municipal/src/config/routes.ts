@@ -1,9 +1,11 @@
 import { parseRankingSearch, periodParams, pickPeriodQuery, rankingFilterKey, type PeriodQuery } from "./ranking-filters";
+import type { SessionRole } from "../types/session";
 
 export const routes = {
   home: "/",
   map: "/mapa",
   login: "/login",
+  firstAccess: "/primer-acceso",
   summary: "/resumen",
   ranking: "/ranking",
   terreno: "/terreno",
@@ -176,4 +178,13 @@ export function safeLoginReturnTo(value: string | undefined): string {
 
 export function loginHref(returnTo?: string): string {
   return `${routes.login}?${new URLSearchParams({ returnTo: safeLoginReturnTo(returnTo) })}`;
+}
+
+export function firstAccessHref(returnTo?: string): string {
+  return `${routes.firstAccess}?${new URLSearchParams({ returnTo: safeLoginReturnTo(returnTo) })}`;
+}
+
+export function firstAccessDestination(returnTo: string, role: SessionRole): string {
+  const destination = safeLoginReturnTo(returnTo);
+  return role === "inspector" && destination === routes.weights ? routes.summary : destination;
 }

@@ -25,6 +25,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar métricas operacionales de latencia, tráfico y errores
+         * @description Expone contadores agregados de solicitudes, códigos de estado, errores (4xx/5xx) y percentiles de latencia
+         *     (`p50`, `p95`, `p99`) globales y por operación canónica (RNF-M-3, RNF-R-1).
+         *     Garantiza cero exposición de credenciales, tokens, cuerpos de petición o coordenadas GPS (RNF-S-8).
+         *     Acceso restringido exclusivamente al rol Administrador (RNF-S-2).
+         */
+        get: operations["getObservabilityMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -43,6 +66,28 @@ export interface paths {
          *     - El 100% de los intentos (exitosos o fallidos) genera un evento inmutable en auditoría (RNF-S-4).
          */
         post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/primer-acceso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cambio obligatorio de clave temporal en primer acceso
+         * @description Permite a una cuenta recién creada con clave temporal establecer su contraseña definitiva
+         *     usando el `ticket_primer_acceso` emitido en `/api/v1/auth/login`.
+         *     Incrementa `version_sesion`, invalida la temporal, audita `usuario_cambiar_clave` y retorna una sesión JWT activa.
+         */
+        post: operations["primerAcceso"];
         delete?: never;
         options?: never;
         head?: never;
@@ -104,7 +149,11 @@ export interface paths {
         put?: never;
         /**
          * Crear una nueva cuenta de usuario municipal
-         * @description Registra un nuevo funcionario con rol Inspector o Administrador. Requiere rol Administrador.
+         * @description Registra una nueva cuenta municipal con rol `inspector`. Requiere rol Administrador.
+         *     - Crear cuentas con rol `administrador` vía API está bloqueado (`403`).
+         *     - Si se omite `clave`, se genera una clave temporal (almacenada solo como hash Argon2id),
+         *       se marca `requiere_cambio_clave=true` y se devuelve `clave_temporal` una única vez en el `201`
+         *       con `Cache-Control: no-store`.
          */
         post: operations["createUsuario"];
         delete?: never;
@@ -131,10 +180,13 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Modificar cuenta o estado de usuario
-         * @description Permite actualizar rol, reasignar contraseña o desactivar una cuenta.
+         * Modificar estado de cuenta de inspector (baja lógica)
+         * @description Permite desactivar lógicamente una cuenta de `inspector` (incrementando `version_sesion` y auditando `usuario_desactivar`).
          *     Conforme a §5.1.3 y la Ley 21.719, las cuentas se desactivan (no se eliminan físicamente)
          *     para preservar la integridad del historial de inspecciones y auditoría.
+         *     Reglas de protección:
+         *     - Cambiar `rol`, enviar `clave_nueva` (exclusivo de `/api/v1/auth/primer-acceso`) o dar de baja una cuenta `administrador` responde `403`.
+         *     - Intentar reactivar una cuenta previamente desactivada responde `409`.
          */
         patch: operations["updateUsuario"];
         trace?: never;
@@ -469,7 +521,7 @@ export interface paths {
          *       - Trayectoria en dirección de acercamiento (producto escalar vector velocidad y vector relativo > 0).
          *       - Tiempo estimado de arribo TTC <= 12 s.
          *     - **RB-14 (Repetición y concurrencia)**:
-         *       - Máximo 1 aviso por punto crítico durante una misma sesión de conducción (`session_id`).
+         *       - Máximo 1 aviso por punto crítico durante una misma sesión de conducción (`session_id`), filtrando los IDs enviados en `puntos_ya_advertidos_sesion`.
          *       - Si varios puntos cumplen simultáneamente las condiciones, se selecciona el de menor TTC (desempate: menor `id_punto`).
          */
         post: operations["evaluateProximityAlert"];
@@ -547,21 +599,47 @@ export interface components {
              */
             codigo_mfa?: string | null;
         };
+        PrimerAccesoRequest: {
+            /**
+             * @description Ticket firmado emitido por `/api/v1/auth/login` cuando `requiere_cambio_clave=true`.
+             * @example eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+             */
+            ticket_primer_acceso: string;
+            /**
+             * Format: password
+             * @description Nueva contraseña definitiva del funcionario (mínimo 8 caracteres).
+             * @example NuevaClaveSegura2026*
+             */
+            clave_nueva: string;
+        };
         LoginResponse: {
-            /** @example eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9... */
-            access_token: string;
-            /** @example bearer */
+            /**
+             * @description JWT de sesión. Se omite (`null`) cuando `requiere_cambio_clave=true`.
+             * @example eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+             */
+            access_token?: string | null;
+            /**
+             * @default bearer
+             * @example bearer
+             */
             token_type: string;
             /**
              * @description Tiempo de validez de la sesión en segundos (ej. 28800 = 8 horas).
              * @example 28800
              */
-            expires_in: number;
+            expires_in?: number | null;
             /**
              * @description Indica si se requiere validar el segundo factor de autenticación.
              * @default false
              */
             mfa_requerido: boolean;
+            /**
+             * @description Indica si la cuenta debe cambiar su clave temporal vía `/api/v1/auth/primer-acceso`.
+             * @default false
+             */
+            requiere_cambio_clave: boolean;
+            /** @description Ticket efímero de primer acceso (solo presente cuando `requiere_cambio_clave=true`). */
+            ticket_primer_acceso?: string | null;
             usuario: components["schemas"]["UsuarioResponse"];
         };
         UsuarioResponse: {
@@ -580,10 +658,29 @@ export interface components {
             /** @example true */
             activo: boolean;
             /**
+             * @description Indica si la cuenta tiene pendiente el cambio obligatorio de clave temporal.
+             * @default false
+             * @example false
+             */
+            requiere_cambio_clave: boolean;
+            /**
+             * @description Cantidad total de fichas de inspección registradas por este usuario (incluyendo 0).
+             * @default 0
+             * @example 0
+             */
+            total_fichas: number;
+            /**
              * Format: date-time
              * @example 2026-10-15T09:00:00Z
              */
-            fecha_creacion: string;
+            fecha_creacion?: string | null;
+        };
+        UsuarioCreateResponse: components["schemas"]["UsuarioResponse"] & {
+            /**
+             * @description Clave temporal generada; se devuelve una única vez en la creación (`Cache-Control: no-store`).
+             * @example Temp-9xK2mP4q!
+             */
+            clave_temporal?: string | null;
         };
         UsuarioCreateRequest: {
             /**
@@ -593,10 +690,12 @@ export interface components {
             correo: string;
             /**
              * Format: password
+             * @description Opcional. Si se omite, el backend genera una clave temporal y marca `requiere_cambio_clave=true`.
              * @example TempoPassword2026*
              */
-            clave: string;
+            clave?: string | null;
             /**
+             * @description Solo `inspector` está permitido vía API (`administrador` responde `403`).
              * @example inspector
              * @enum {string}
              */
@@ -1204,6 +1303,15 @@ export interface components {
              * @example 2026-11-03T02:30:00Z
              */
             timestamp: string;
+            /**
+             * @description IDs de puntos críticos ya advertidos durante la sesión activa de alertas para evitar repeticiones (RB-14, TC-29).
+             * @default []
+             * @example [
+             *       101,
+             *       105
+             *     ]
+             */
+            puntos_ya_advertidos_sesion: number[];
         };
         AlertCheckResponse: {
             /**
@@ -1284,6 +1392,64 @@ export interface components {
             total: number;
             eventos: components["schemas"]["EventoAuditoriaResponse"][];
         };
+        LatencyMetricsDto: {
+            /** @example 120 */
+            count: number;
+            /** @example 0.85 */
+            min_ms: number;
+            /** @example 42.3 */
+            max_ms: number;
+            /** @example 4.12 */
+            avg_ms: number;
+            /** @example 3.1 */
+            p50_ms: number;
+            /** @example 11.4 */
+            p95_ms: number;
+            /** @example 25.8 */
+            p99_ms: number;
+        };
+        OperationMetricsDto: {
+            /** @example 45 */
+            requests_total: number;
+            /** @example 2 */
+            errors_total: number;
+            /** @example 2 */
+            client_errors_4xx: number;
+            /** @example 0 */
+            server_errors_5xx: number;
+            latency_ms: components["schemas"]["LatencyMetricsDto"];
+        };
+        ObservabilityMetricsResponse: {
+            /** @example alervi-backend-api */
+            component: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-02T13:30:00Z
+             */
+            generated_at: string;
+            /** @example 120 */
+            requests_total: number;
+            /** @example 3 */
+            errors_total: number;
+            /** @example 2 */
+            client_errors_4xx: number;
+            /** @example 1 */
+            server_errors_5xx: number;
+            /**
+             * @example {
+             *       "200": 117,
+             *       "401": 2,
+             *       "500": 1
+             *     }
+             */
+            status_codes: {
+                [key: string]: number;
+            };
+            latency_ms: components["schemas"]["LatencyMetricsDto"];
+            operations: {
+                [key: string]: components["schemas"]["OperationMetricsDto"];
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -1305,6 +1471,8 @@ export interface operations {
             /** @description Servicio disponible y respondiendo. */
             200: {
                 headers: {
+                    /** @description Identificador de correlación inyectado por el middleware de observabilidad (RNF-M-3). */
+                    "X-Correlation-ID"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -1320,6 +1488,46 @@ export interface operations {
             };
             /** @description Servicio en mantenimiento o sin conexión a la base de datos. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getObservabilityMetrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Métricas operacionales obtenidas exitosamente. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlación de la solicitud (RNF-M-3). */
+                    "X-Correlation-ID"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservabilityMetricsResponse"];
+                };
+            };
+            /** @description No autenticado. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Permisos insuficientes (exclusivo Administrador). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1366,6 +1574,21 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Cuenta bloqueada temporalmente tras 5 intentos fallidos consecutivos (RNF-S-6). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "codigo": "CUENTA_BLOQUEADA",
+                     *       "mensaje": "Cuenta bloqueada temporalmente tras 5 intentos fallidos consecutivos. Intente más tarde."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Cuenta bloqueada temporalmente por exceso de intentos fallidos (RNF-S-6). */
             423: {
                 headers: {
@@ -1378,6 +1601,74 @@ export interface operations {
                      *       "mensaje": "Cuenta bloqueada temporalmente tras 5 intentos fallidos consecutivos. Intente más tarde."
                      *     }
                      */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Demasiados intentos fallidos. Cuenta bloqueada temporalmente (RNF-S-6). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "codigo": "CUENTA_BLOQUEADA",
+                     *       "mensaje": "Cuenta bloqueada temporalmente tras 5 intentos fallidos consecutivos. Intente más tarde."
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    primerAcceso: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrimerAccesoRequest"];
+            };
+        };
+        responses: {
+            /** @description Contraseña actualizada y sesión JWT emitida. */
+            200: {
+                headers: {
+                    /** @description Evita almacenamiento en caché de credenciales o tokens emitidos. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            /** @description Ticket de primer acceso inválido, expirado o revocado. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Cuenta inactiva o no autorizada para completar primer acceso. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description La cuenta ya completó su cambio de clave inicial. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1498,13 +1789,15 @@ export interface operations {
             /** @description Usuario creado exitosamente. */
             201: {
                 headers: {
+                    /** @description Presente (`no-store`) cuando la respuesta incluye `clave_temporal`. */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UsuarioResponse"];
+                    "application/json": components["schemas"]["UsuarioCreateResponse"];
                 };
             };
-            /** @description Datos inválidos o correo ya existente. */
+            /** @description Datos inválidos. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1513,8 +1806,26 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Permisos insuficientes. */
+            /** @description No autenticado o sesión revocada. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Permisos insuficientes o intento de crear una cuenta con rol `administrador` vía API. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description El correo institucional ya se encuentra registrado. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1579,7 +1890,16 @@ export interface operations {
                     "application/json": components["schemas"]["UsuarioResponse"];
                 };
             };
-            /** @description Permisos insuficientes. */
+            /** @description No autenticado o sesión revocada. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Permisos insuficientes, intento de cambio de rol/clave por PATCH o baja de cuenta administradora. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1590,6 +1910,15 @@ export interface operations {
             };
             /** @description Usuario no encontrado. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflicto de estado (p. ej. intento de reactivar una cuenta desactivada). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1741,7 +2070,7 @@ export interface operations {
             query?: {
                 /** @description Comuna de análisis (por defecto "Concepción"). */
                 comuna?: string;
-                /** @description Filtrar cálculo para un año específico. */
+                /** @description Filtrar cálculo para un año específico (2020-2025). */
                 anio?: number;
                 /** @description Año de inicio del rango temporal analizado. */
                 periodo_inicio?: number;
@@ -1767,6 +2096,15 @@ export interface operations {
                     "application/json": components["schemas"]["RankingResponse"];
                 };
             };
+            /** @description Parámetros temporales inválidos o contradictorios. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description No autenticado. */
             401: {
                 headers: {
@@ -1785,11 +2123,27 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Parámetros de consulta fuera de rango (ej. año fuera de 2020-2025). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
+                };
+            };
         };
     };
     getDetallePuntoTecnico: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filtrar cálculo y serie histórica para un año específico (2020-2025). */
+                anio?: number;
+                /** @description Año de inicio del rango temporal analizado. */
+                periodo_inicio?: number;
+                /** @description Año de término del rango temporal analizado. */
+                periodo_fin?: number;
+            };
             header?: never;
             path: {
                 id_punto: number;
@@ -1805,6 +2159,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PuntoCriticoTecnicoDetail"];
+                };
+            };
+            /** @description Parámetros temporales inválidos o contradictorios. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description No autenticado. */
@@ -1832,6 +2195,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Parámetros de consulta fuera de rango (ej. año fuera de 2020-2025). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponse"];
                 };
             };
         };
@@ -2025,6 +2397,15 @@ export interface operations {
                     "application/json": components["schemas"]["FichaInspeccionListResponse"];
                 };
             };
+            /** @description No autenticado o sesión revocada. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     createFichaInspeccion: {
@@ -2126,6 +2507,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description No autenticado o sesión revocada. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description Solo el Administrador puede eliminar fichas (RB-11). */
             403: {
