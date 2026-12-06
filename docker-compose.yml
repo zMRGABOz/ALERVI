@@ -58,7 +58,7 @@ services:
       dockerfile: Dockerfile
     container_name: alervi-backend
     environment:
-      DATABASE_URL: "postgresql://${POSTGRES_USER:-alervi_user}:${POSTGRES_PASSWORD:-alervi_dev_2026}@db:5432/${POSTGRES_DB:-alervi_db}"
+      DATABASE_URL: "postgresql://alervi_app:${APP_DB_PASSWORD:-alervi_app_db_2026}@db:5432/${POSTGRES_DB:-alervi_db}"
       BACKEND_SECRET_KEY: ${BACKEND_SECRET_KEY:-dev-secret-key-cambiar-en-prod}
       BACKEND_DEBUG: ${BACKEND_DEBUG:-true}
       BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
@@ -92,6 +92,35 @@ services:
     volumes:
       - ./packages/backend-api/app:/code/app:ro
       - fotos:/var/lib/alervi/fichas
+    restart: unless-stopped
+
+  # ---- Frontend Web Municipal (Next.js) ----
+  web:
+    build:
+      context: ./apps/web-municipal
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_MODE: ${NEXT_PUBLIC_API_MODE:-api}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_CARTO_BASEMAP_KEY: ${NEXT_PUBLIC_CARTO_BASEMAP_KEY:-}
+    container_name: alervi-web
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/mapa').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     restart: unless-stopped
 
 volumes:

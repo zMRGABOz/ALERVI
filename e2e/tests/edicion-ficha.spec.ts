@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Edición de ficha propia en terreno (RF-7, RB-11)", () => {
+  test.skip(
+    process.env.NEXT_PUBLIC_API_MODE === "api",
+    "Solo se ejecuta en modo mock sin backend real.",
+  );
+
   test("permite al inspector autor editar observaciones de su ficha recién creada", async ({
     page,
   }) => {
