@@ -37,6 +37,7 @@ from app.schemas.api_models import (
     RegistroSiniestroIngesta,
     UsuarioCreateRequest,
     UsuarioListResponse,
+    UsuarioProvisionResponse,
     UsuarioResponse,
     UsuarioUpdateRequest,
 )
@@ -76,6 +77,7 @@ __all__ = [
     "RegistroSiniestroIngesta",
     "UsuarioCreateRequest",
     "UsuarioListResponse",
+    "UsuarioProvisionResponse",
     "UsuarioResponse",
     "UsuarioUpdateRequest",
 ]
