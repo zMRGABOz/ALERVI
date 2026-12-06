@@ -76,8 +76,8 @@ from app.schemas.api_models import (
     RankingResponse,
     ResumenInspeccionesResponse,
     UsuarioCreateRequest,
-    UsuarioCreateResponse,
     UsuarioListResponse,
+    UsuarioProvisionResponse,
     UsuarioResponse,
     UsuarioUpdateRequest,
 )
@@ -329,7 +329,7 @@ async def list_usuarios(
 
 @app.post(
     "/api/v1/usuarios",
-    response_model=UsuarioCreateResponse,
+    response_model=UsuarioProvisionResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["Gestión de Usuarios"],
     summary="Crear una nueva cuenta de usuario municipal",
@@ -340,7 +340,7 @@ async def create_usuario(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
 ):
-    """Registra una nueva cuenta de funcionario con rol Inspector (RF-9)."""
+    """Registra una nueva cuenta de Inspector y devuelve la temporal una sola vez (RF-9)."""
     if payload.rol != "inspector":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

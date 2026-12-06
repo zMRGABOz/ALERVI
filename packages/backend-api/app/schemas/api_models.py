@@ -76,12 +76,17 @@ class UsuarioResponse(BaseModel):
     )
 
 
-class UsuarioCreateResponse(UsuarioResponse):
+class UsuarioProvisionResponse(UsuarioResponse):
+    """Respuesta privada del alta: la temporal se muestra una sola vez."""
+
     clave_temporal: Optional[str] = Field(
         None,
-        example="Temp-9xK2mP4q!",
+        example="Tmp-A7mK2pQ9",
         description="Clave temporal devuelta una única vez al crear la cuenta (Cache-Control: no-store)",
     )
+
+
+UsuarioCreateResponse = UsuarioProvisionResponse
 
 
 class LoginResponse(BaseModel):
@@ -112,7 +117,11 @@ class UsuarioCreateRequest(BaseModel):
         example="TempoPassword2026*",
         description="Opcional. Si se omite se genera clave temporal con requiere_cambio_clave=true",
     )
-    rol: str = Field(..., example="inspector", description="inspector | administrador")
+    rol: str = Field(
+        default="inspector",
+        example="inspector",
+        description="Alta habilitada únicamente para rol inspector.",
+    )
 
 
 class UsuarioUpdateRequest(BaseModel):
