@@ -45,10 +45,22 @@ class UsuarioResponse(BaseModel):
     correo: str = Field(..., example="inspector.vial@concepcion.cl")
     rol: str = Field(..., example="inspector", description="inspector | administrador")
     activo: bool = Field(..., example=True)
+    requiere_cambio_clave: bool = Field(default=False, example=False)
+    total_fichas: int = Field(default=0, ge=0, example=2)
     fecha_creacion: Optional[str] = Field(
         None,
         example="2026-10-15T09:00:00Z",
         description="Marca temporal (opcional según persistencia en BD)",
+    )
+
+
+class UsuarioProvisionResponse(UsuarioResponse):
+    """Respuesta privada del alta: la temporal se muestra una sola vez."""
+
+    clave_temporal: Optional[str] = Field(
+        None,
+        example="Tmp-A7mK2pQ9",
+        description="Contraseña temporal generada por el servidor. Solo en el alta.",
     )
 
 
@@ -67,8 +79,17 @@ class LoginResponse(BaseModel):
 # ============================================================================
 class UsuarioCreateRequest(BaseModel):
     correo: str = Field(..., example="nuevo.inspector@concepcion.cl")
-    clave: str = Field(..., min_length=8, example="TempoPassword2026*")
-    rol: str = Field(..., example="inspector", description="inspector | administrador")
+    clave: Optional[str] = Field(
+        None,
+        min_length=8,
+        example="TempoPassword2026*",
+        description="Clave temporal para el flujo legacy. Si se omite, el servidor la genera.",
+    )
+    rol: str = Field(
+        default="inspector",
+        example="inspector",
+        description="Alta habilitada únicamente para rol inspector.",
+    )
 
 
 class UsuarioUpdateRequest(BaseModel):
