@@ -111,6 +111,8 @@ class Usuario(Base):
     hash_clave = Column(Text, nullable=False)
     rol = Column(Text, nullable=False)
     activo = Column(Boolean, nullable=False, default=True)
+    requiere_cambio_clave = Column(Boolean, nullable=False, default=False)
+    version_sesion = Column(Integer, nullable=False, default=0)
 
     # Relaciones
     fichas = relationship("FichaInspeccion", back_populates="usuario")

@@ -2,6 +2,7 @@
 
 import logging
 import math
+import secrets
 import threading
 from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional, Tuple
@@ -15,6 +16,7 @@ from app.core.config import settings
 from app.core.persistence import persistent
 from app.core.security import (
     create_access_token,
+    create_first_access_ticket,
     get_password_hash,
     invalidate_user_cache,
     verify_mfa_code,
@@ -39,6 +41,7 @@ from app.schemas.api_models import (
     FactorRiesgoDto,
     FactorRiesgoUpdateRequest,
     FichaInspeccionCreateRequest,
+    FichaInspeccionListResponse,
     FichaInspeccionResponse,
     FichaInspeccionUpdateRequest,
     FotografiaResponse,
@@ -51,6 +54,7 @@ from app.schemas.api_models import (
     ResumenInspeccionesResponse,
     UsuarioCreateRequest,
     UsuarioListResponse,
+    UsuarioProvisionResponse,
     UsuarioResponse,
     UsuarioUpdateRequest,
 )
@@ -168,14 +172,46 @@ def registrar_evento_auditoria(
     return event
 
 
-def _usuario_response(user: Usuario) -> UsuarioResponse:
+def _usuario_response(user: Usuario, total_fichas: int = 0) -> UsuarioResponse:
     return UsuarioResponse(
         id_usuario=user.id_usuario,
         correo=user.correo,
         rol=user.rol,
         activo=user.activo,
+        requiere_cambio_clave=bool(user.requiere_cambio_clave),
+        total_fichas=total_fichas,
         fecha_creacion=None,
     )
+
+
+def _usuario_provision_response(
+    user: Usuario, clave_temporal: Optional[str]
+) -> UsuarioProvisionResponse:
+    base = _usuario_response(user)
+    return UsuarioProvisionResponse(
+        **base.model_dump(),
+        clave_temporal=clave_temporal,
+    )
+
+
+def _contar_fichas_usuario(db: Session, id_usuario: int) -> int:
+    return int(
+        db.query(func.count(FichaInspeccion.id_ficha))
+        .filter(FichaInspeccion.id_usuario == id_usuario)
+        .scalar()
+        or 0
+    )
+
+
+def _lock_usuario_activo(db: Session, current_user: Optional[dict]) -> int:
+    """Bloquea la fila del usuario para serializar escrituras y bajas."""
+    if not current_user:
+        raise HTTPException(401, "Autenticación requerida.")
+    uid = current_user.get("id_usuario")
+    user = db.query(Usuario).filter(Usuario.id_usuario == uid).with_for_update().first()
+    if not user or not user.activo:
+        raise HTTPException(403, "La cuenta de la sesión ya no está disponible.")
+    return uid
 
 
 @persistent
@@ -222,18 +258,31 @@ def authenticate_user(db: Session, payload: LoginRequest) -> LoginResponse:
 
     _login_tracker.reset_attempts(correo)
     audit("login_ok")
+    version_sesion = int(getattr(user, "version_sesion", 0) or 0)
+    token_claims = {
+        "sub": str(user.id_usuario),
+        "id_usuario": user.id_usuario,
+        "correo": user.correo,
+        "rol": user.rol,
+        "version_sesion": version_sesion,
+    }
+    if bool(getattr(user, "requiere_cambio_clave", False)):
+        return LoginResponse(
+            access_token=None,
+            token_type="bearer",
+            expires_in=None,
+            mfa_requerido=False,
+            requiere_cambio_clave=True,
+            ticket_primer_acceso=create_first_access_ticket(token_claims),
+            usuario=_usuario_response(user),
+        )
     return LoginResponse(
-        access_token=create_access_token(
-            {
-                "sub": str(user.id_usuario),
-                "id_usuario": user.id_usuario,
-                "correo": user.correo,
-                "rol": user.rol,
-            }
-        ),
+        access_token=create_access_token(token_claims),
         token_type="bearer",
         expires_in=28800,
         mfa_requerido=False,
+        requiere_cambio_clave=False,
+        ticket_primer_acceso=None,
         usuario=_usuario_response(user),
     )
 
@@ -251,14 +300,34 @@ def listar_usuarios(
         query = query.filter(Usuario.rol == rol)
     if activo is not None:
         query = query.filter(Usuario.activo == activo)
+
+    total = query.count()
+    fichas_por_usuario = (
+        db.query(
+            FichaInspeccion.id_usuario.label("id_usuario"),
+            func.count(FichaInspeccion.id_ficha).label("total_fichas"),
+        )
+        .group_by(FichaInspeccion.id_usuario)
+        .subquery()
+    )
+    rows = (
+        query.outerjoin(
+            fichas_por_usuario,
+            fichas_por_usuario.c.id_usuario == Usuario.id_usuario,
+        )
+        .with_entities(
+            Usuario,
+            func.coalesce(fichas_por_usuario.c.total_fichas, 0),
+        )
+        .order_by(Usuario.id_usuario)
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
     return UsuarioListResponse(
-        total=query.count(),
+        total=total,
         usuarios=[
-            _usuario_response(u)
-            for u in query.order_by(Usuario.id_usuario)
-            .offset(offset)
-            .limit(limit)
-            .all()
+            _usuario_response(user, int(total_fichas)) for user, total_fichas in rows
         ],
     )
 
@@ -268,14 +337,29 @@ def crear_usuario(
     db: Session,
     payload: UsuarioCreateRequest,
     current_user: Optional[dict] = None,
-) -> UsuarioResponse:
-    if not payload.clave:
-        raise HTTPException(422, "Se requiere una contraseña para la nueva cuenta.")
+) -> UsuarioProvisionResponse:
+    if payload.rol != "inspector":
+        raise HTTPException(
+            403,
+            "El alta de cuentas administradoras se realiza por el procedimiento de operación.",
+        )
+
+    clave_temporal: Optional[str] = None
+    if payload.clave:
+        hash_clave = get_password_hash(payload.clave)
+        requiere_cambio_clave = False
+    else:
+        clave_temporal = secrets.token_urlsafe(9)
+        hash_clave = get_password_hash(clave_temporal)
+        requiere_cambio_clave = True
+
     user = Usuario(
         correo=payload.correo.strip().lower(),
-        hash_clave=get_password_hash(payload.clave),
+        hash_clave=hash_clave,
         rol=payload.rol,
         activo=True,
+        requiere_cambio_clave=requiere_cambio_clave,
+        version_sesion=0,
     )
     db.add(user)
     db.flush()
@@ -289,13 +373,15 @@ def crear_usuario(
     db.commit()
     db.refresh(user)
     invalidate_user_cache(user.id_usuario)
-    return _usuario_response(user)
+    return _usuario_provision_response(user, clave_temporal)
 
 
 @persistent
 def obtener_usuario_por_id(db: Session, id_usuario: int) -> Optional[UsuarioResponse]:
     user = db.query(Usuario).filter(Usuario.id_usuario == id_usuario).first()
-    return _usuario_response(user) if user else None
+    if not user:
+        return None
+    return _usuario_response(user, _contar_fichas_usuario(db, id_usuario))
 
 
 @persistent
@@ -305,26 +391,96 @@ def actualizar_usuario(
     payload: UsuarioUpdateRequest,
     current_user: Optional[dict] = None,
 ) -> Optional[UsuarioResponse]:
-    user = db.query(Usuario).filter(Usuario.id_usuario == id_usuario).first()
+    user = (
+        db.query(Usuario)
+        .filter(Usuario.id_usuario == id_usuario)
+        .with_for_update()
+        .first()
+    )
     if not user:
         return None
+
     if payload.rol is not None:
-        user.rol = payload.rol
-    if payload.activo is not None:
-        user.activo = payload.activo
-    if payload.clave_nueva:
-        user.hash_clave = get_password_hash(payload.clave_nueva)
+        raise HTTPException(403, "No se permite cambiar el rol desde este endpoint.")
+    if payload.clave_nueva is not None:
+        raise HTTPException(
+            403, "El cambio de clave se realiza en el primer acceso del titular."
+        )
+    if user.rol == "administrador" and payload.activo is not None:
+        raise HTTPException(
+            403, "No se puede modificar el estado de una cuenta administradora."
+        )
+
+    if payload.activo is True and not user.activo:
+        raise HTTPException(409, "No se puede reactivar una cuenta dada de baja.")
+
+    if payload.activo is False:
+        if not current_user or current_user.get("rol") != "administrador":
+            raise HTTPException(
+                403, "Solo un administrador puede dar de baja una cuenta."
+            )
+        user.activo = False
+        user.requiere_cambio_clave = False
+        user.hash_clave = get_password_hash(secrets.token_urlsafe(32))
+        user.version_sesion = (user.version_sesion or 0) + 1
+        _add_event(
+            db,
+            "usuario_desactivar",
+            current_user["id_usuario"],
+            "usuario",
+            user.id_usuario,
+        )
+        db.commit()
+        invalidate_user_cache(id_usuario)
+        db.refresh(user)
+        return _usuario_response(user, _contar_fichas_usuario(db, id_usuario))
+
+    return _usuario_response(user, _contar_fichas_usuario(db, id_usuario))
+
+
+@persistent
+def cambiar_clave_usuario(
+    db: Session,
+    id_usuario: int,
+    clave_nueva: str,
+    current_user: Optional[dict] = None,
+) -> Optional[UsuarioResponse]:
+    """Consume el primer acceso: cambia la temporal por la clave del titular."""
+    user = (
+        db.query(Usuario)
+        .filter(Usuario.id_usuario == id_usuario)
+        .with_for_update()
+        .first()
+    )
+    if not user:
+        return None
+    if current_user and current_user.get("id_usuario") != id_usuario:
+        raise HTTPException(
+            403, "El ticket de primer acceso no corresponde al titular."
+        )
+    if not user.activo:
+        raise HTTPException(403, "La cuenta está dada de baja.")
+    if not user.requiere_cambio_clave:
+        raise HTTPException(409, "La cuenta no está pendiente de primer acceso.")
+    if len(clave_nueva) < 8:
+        raise HTTPException(422, "La nueva clave debe tener al menos 8 caracteres.")
+    if verify_password(clave_nueva, user.hash_clave):
+        raise HTTPException(422, "La nueva clave debe ser distinta de la temporal.")
+
+    user.hash_clave = get_password_hash(clave_nueva)
+    user.requiere_cambio_clave = False
+    user.version_sesion = (user.version_sesion or 0) + 1
     _add_event(
         db,
-        "usuario_editar",
-        (current_user or {}).get("id_usuario"),
+        "usuario_cambiar_clave",
+        (current_user or {}).get("id_usuario") or user.id_usuario,
         "usuario",
         user.id_usuario,
     )
     db.commit()
     invalidate_user_cache(id_usuario)
     db.refresh(user)
-    return _usuario_response(user)
+    return _usuario_response(user, _contar_fichas_usuario(db, id_usuario))
 
 
 def _factor_response(factor: FactorRiesgo) -> FactorRiesgoDto:
@@ -533,6 +689,7 @@ def crear_ficha_inspeccion(
         raise HTTPException(
             403, "El registro de fichas está reservado al rol Inspector."
         )
+    uid = _lock_usuario_activo(db, current_user)
     if (
         not db.query(PuntoCritico)
         .filter(PuntoCritico.id_punto == payload.id_punto)
@@ -543,7 +700,7 @@ def crear_ficha_inspeccion(
     _validate_ficha_content(payload.notas, factores)
     ficha = FichaInspeccion(
         id_punto=payload.id_punto,
-        id_usuario=current_user["id_usuario"],
+        id_usuario=uid,
         fecha_visita=date.fromisoformat(payload.fecha_visita),
         notas=payload.notas,
     )
@@ -573,6 +730,7 @@ def actualizar_ficha_inspeccion(
     payload: FichaInspeccionUpdateRequest,
     current_user: Optional[dict] = None,
 ) -> Optional[FichaInspeccionResponse]:
+    _lock_usuario_activo(db, current_user)
     ficha = (
         db.query(FichaInspeccion)
         .filter(FichaInspeccion.id_ficha == id_ficha)
@@ -605,6 +763,7 @@ def agregar_fotografia_ficha(
     current_user: Optional[dict] = None,
 ) -> FotografiaResponse:
     """Serializa subidas por ficha y confirma archivo, metadatos y auditoría reales."""
+    _lock_usuario_activo(db, current_user)
     ficha = (
         db.query(FichaInspeccion)
         .filter(FichaInspeccion.id_ficha == id_ficha)
@@ -658,6 +817,39 @@ def agregar_fotografia_ficha(
 
 
 @persistent
+def eliminar_ficha_inspeccion(
+    db: Session,
+    id_ficha: int,
+    current_user: Optional[dict] = None,
+) -> Optional[List[str]]:
+    """Elimina ficha, fotos y asociaciones; devuelve las rutas para el storage."""
+    if not current_user or current_user.get("rol") != "administrador":
+        raise HTTPException(
+            403, "Solo un administrador puede eliminar fichas de inspección."
+        )
+    ficha = (
+        db.query(FichaInspeccion)
+        .filter(FichaInspeccion.id_ficha == id_ficha)
+        .with_for_update()
+        .first()
+    )
+    if not ficha:
+        return None
+
+    rutas = [foto.ruta for foto in ficha.fotografias]
+    db.delete(ficha)
+    _add_event(
+        db,
+        "ficha_eliminar",
+        current_user["id_usuario"],
+        "ficha_inspeccion",
+        id_ficha,
+    )
+    db.commit()
+    return rutas
+
+
+@persistent
 def obtener_resumen_inspecciones(db: Session) -> ResumenInspeccionesResponse:
     """Cuenta fichas persistidas una sola vez, sin multiplicarlas por factores o fotos."""
     rows = (
@@ -692,6 +884,48 @@ def listar_fichas_de_punto(db: Session, id_punto: int) -> List[FichaInspeccionRe
         .all()
     )
     return [_ficha_response(f) for f in fichas]
+
+
+@persistent
+def listar_fichas_inspeccion(
+    db: Session,
+    id_punto: Optional[int] = None,
+    id_inspector: Optional[int] = None,
+    fecha_desde: Optional[str] = None,
+    fecha_hasta: Optional[str] = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> FichaInspeccionListResponse:
+    query = db.query(FichaInspeccion)
+    if id_punto is not None:
+        query = query.filter(FichaInspeccion.id_punto == id_punto)
+    if id_inspector is not None:
+        query = query.filter(FichaInspeccion.id_usuario == id_inspector)
+    if fecha_desde:
+        try:
+            d_desde = date.fromisoformat(fecha_desde)
+        except ValueError:
+            raise HTTPException(400, "Formato inválido para fecha_desde (YYYY-MM-DD).")
+        query = query.filter(FichaInspeccion.fecha_visita >= d_desde)
+    if fecha_hasta:
+        try:
+            d_hasta = date.fromisoformat(fecha_hasta)
+        except ValueError:
+            raise HTTPException(400, "Formato inválido para fecha_hasta (YYYY-MM-DD).")
+        query = query.filter(FichaInspeccion.fecha_visita <= d_hasta)
+    total = query.count()
+    fichas = (
+        query.order_by(
+            desc(FichaInspeccion.fecha_visita), desc(FichaInspeccion.id_ficha)
+        )
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return FichaInspeccionListResponse(
+        total=total,
+        fichas=[_ficha_response(f) for f in fichas],
+    )
 
 
 @persistent
