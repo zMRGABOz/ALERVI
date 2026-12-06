@@ -208,12 +208,7 @@ def _lock_usuario_activo(db: Session, current_user: Optional[dict]) -> int:
     if not current_user:
         raise HTTPException(401, "Autenticación requerida.")
     uid = current_user.get("id_usuario")
-    user = (
-        db.query(Usuario)
-        .filter(Usuario.id_usuario == uid)
-        .with_for_update()
-        .first()
-    )
+    user = db.query(Usuario).filter(Usuario.id_usuario == uid).with_for_update().first()
     if not user or not user.activo:
         raise HTTPException(403, "La cuenta de la sesión ya no está disponible.")
     return uid
@@ -332,8 +327,7 @@ def listar_usuarios(
     return UsuarioListResponse(
         total=total,
         usuarios=[
-            _usuario_response(user, int(total_fichas))
-            for user, total_fichas in rows
+            _usuario_response(user, int(total_fichas)) for user, total_fichas in rows
         ],
     )
 

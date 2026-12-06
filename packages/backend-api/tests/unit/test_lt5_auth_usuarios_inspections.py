@@ -392,7 +392,9 @@ def test_patch_usuarios_reglas_de_proteccion(isolated_client, monkeypatch):
 
     # Cambio de rol -> 403
     assert (
-        isolated_client.patch("/api/v1/usuarios/2", json={"rol": "administrador"}).status_code
+        isolated_client.patch(
+            "/api/v1/usuarios/2", json={"rol": "administrador"}
+        ).status_code
         == 403
     )
     # clave_nueva -> 403
@@ -404,7 +406,9 @@ def test_patch_usuarios_reglas_de_proteccion(isolated_client, monkeypatch):
     )
     # Usuario inexistente -> 404
     assert (
-        isolated_client.patch("/api/v1/usuarios/999", json={"activo": False}).status_code
+        isolated_client.patch(
+            "/api/v1/usuarios/999", json={"activo": False}
+        ).status_code
         == 404
     )
     # Baja de administrador -> 403

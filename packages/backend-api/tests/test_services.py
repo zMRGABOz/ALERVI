@@ -767,16 +767,27 @@ def test_crud_usuarios(db_session):
     )
     created = crud_service.crear_usuario(db_session, request)
     assert created.correo == "nuevo@alervi.cl"
-    assert (
-        crud_service.obtener_usuario_por_id(db_session, created.id_usuario) == created
-    )
+    assert created.clave_temporal is None
+    fetched = crud_service.obtener_usuario_por_id(db_session, created.id_usuario)
+    assert fetched is not None
+    assert fetched.model_dump() == created.model_dump(exclude={"clave_temporal"})
+
+    with pytest.raises(HTTPException) as exc_rol:
+        crud_service.actualizar_usuario(
+            db_session,
+            created.id_usuario,
+            UsuarioUpdateRequest(rol="administrador", activo=False),
+            current_user={"id_usuario": 1, "rol": "administrador"},
+        )
+    assert exc_rol.value.status_code == 403
 
     updated = crud_service.actualizar_usuario(
         db_session,
         created.id_usuario,
-        UsuarioUpdateRequest(rol="administrador", activo=False),
+        UsuarioUpdateRequest(activo=False),
+        current_user={"id_usuario": 1, "rol": "administrador"},
     )
-    assert updated.rol == "administrador"
+    assert updated.rol == "inspector"
     assert updated.activo is False
 
     assert crud_service.obtener_usuario_por_id(db_session, 999999) is None

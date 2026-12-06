@@ -242,7 +242,9 @@ async def primer_acceso(
     )
     refreshed = db.query(Usuario).filter(Usuario.id_usuario == uid).first()
     new_version = int(
-        getattr(refreshed or updated, "version_sesion", claims.get("version_sesion", 0) + 1)
+        getattr(
+            refreshed or updated, "version_sesion", claims.get("version_sesion", 0) + 1
+        )
         or 0
     )
     usuario_dto = (
