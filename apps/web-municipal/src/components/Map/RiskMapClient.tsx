@@ -1,7 +1,7 @@
 "use client";
 
 import { GeoJSONSource, LngLatBounds, Map as MapLibreMap, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { publicMapConfig, withCartoBasemapKey } from "../../config/map";
 import { riskLevels } from "../../config/risk-levels";
 import { toMapLibrePoints, toMapPosition, type RiskColors } from "./maplibre-points";
@@ -124,6 +124,13 @@ function pointPopup(point: PublicRiskPoint, scopeLabel: string, onClose: () => v
   return content;
 }
 
+function dismissPopup(map: MapLibreMap, popup: Popup, { selectedId, onSelect }: MapSnapshot) {
+  if (selectedId === null || !popup.isOpen()) return;
+  popup.remove();
+  onSelect(selectedId);
+  map.getCanvas().focus({ preventScroll: true });
+}
+
 function updateSelection(map: MapLibreMap, popup: Popup, snapshot: MapSnapshot) {
   if (!map.getLayer(SELECTION_LAYER)) return;
   map.setFilter(SELECTION_LAYER, ["==", ["get", "id_punto"], snapshot.selectedId ?? -1]);
@@ -139,11 +146,7 @@ function updateSelection(map: MapLibreMap, popup: Popup, snapshot: MapSnapshot) 
     duration: 0,
   });
   popup.setLngLat(position)
-    .setDOMContent(pointPopup(selected, snapshot.scopeLabel, () => {
-      popup.remove();
-      snapshot.onSelect(selected.id_punto);
-      map.getCanvas().focus({ preventScroll: true });
-    }))
+    .setDOMContent(pointPopup(selected, snapshot.scopeLabel, () => dismissPopup(map, popup, snapshot)))
     .addTo(map);
 }
 
@@ -156,6 +159,7 @@ function cartographyError(error: unknown): string {
 }
 
 export default function RiskMapClient({ points, selectedId, selectionRevision = 0, onSelect, focusPoint, zoomOutOnDeselect = false, ariaLabel = "Mapa público de puntos críticos de Concepción" }: RiskMapProps) {
+  const keyboardHelpId = useId();
   const displayedPoints = useMemo(() => {
     if (!focusPoint) return points;
     const existing = points.find((point) => point.id_punto === focusPoint.point.id_punto);
@@ -167,6 +171,7 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
   const scopeLabel = focusPoint?.point.id_punto === selectedId ? focusPoint.scopeLabel : PUBLIC_SCOPE;
   const snapshotRef = useRef<MapSnapshot>({ basePoints: points, points: displayedPoints, selectedId, selectionRevision, scopeLabel, onSelect });
   const containerRef = useRef<HTMLDivElement>(null);
+  const resetButtonRef = useRef<HTMLButtonElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
   const colorsRef = useRef<MapColors | null>(null);
@@ -239,6 +244,7 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
       const currentMap = map;
       mapRef.current = currentMap;
       popupRef.current = popup;
+      currentMap.getCanvas().setAttribute("aria-describedby", keyboardHelpId);
       currentMap.touchZoomRotate.disableRotation();
       currentMap.keyboard.disableRotation();
       currentMap.addControl(new NavigationControl({ showCompass: false }), "top-left");
@@ -248,10 +254,6 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
         addRiskLayers(currentMap, snapshot, colors);
         fitAllPoints(currentMap, snapshot.points);
         updateSelection(currentMap, popup, snapshot);
-      });
-      currentMap.on("dataloading", (event) => {
-        if ("sourceId" in event && event.sourceId === POINTS_SOURCE) return;
-        if (active && !failed) setCartography(LOADING);
       });
       currentMap.on("idle", () => {
         if (!active) return;
@@ -308,9 +310,10 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
       mapRef.current = null;
       popupRef.current = null;
     };
-  }, [attempt]);
+  }, [attempt, keyboardHelpId]);
 
   function retryMap() {
+    resetButtonRef.current?.focus();
     setCartography(LOADING);
     setAttempt((value) => value + 1);
   }
@@ -321,23 +324,28 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
     fitAllPoints(mapRef.current, snapshotRef.current.points);
   }
 
+  const mapError = cartography.status === "error" || cartography.status === "unsupported" ? cartography.message : null;
+
   return (
     <div className="risk-map">
       <div className="risk-map-toolbar">
-        <p>Selecciona un marcador o un punto de la lista.</p>
-        <button type="button" className="button-secondary" onClick={resetView}>Ver todos los puntos</button>
+        <p id={keyboardHelpId}>Elige un marcador o un punto de la lista. Con el foco en el mapa, usa las flechas para moverte y Esc para cerrar la información del punto.</p>
+        <button ref={resetButtonRef} type="button" className="button-secondary" onClick={resetView}>Ver todos los puntos</button>
       </div>
-      <div role="region" aria-label={ariaLabel} className="risk-map-viewport">
+      <div role="region" aria-label={ariaLabel} className="risk-map-viewport" onKeyDown={(event) => {
+        const map = mapRef.current;
+        const popup = popupRef.current;
+        if (event.key !== "Escape" || !map || !popup?.isOpen()) return;
+        if (event.target !== map.getCanvas() && (!(event.target instanceof Node) || !popup.getElement().contains(event.target))) return;
+        event.preventDefault();
+        dismissPopup(map, popup, snapshotRef.current);
+      }}>
         <div ref={containerRef} className="risk-map-canvas" />
       </div>
-      {cartography.status === "error" || cartography.status === "unsupported" ? (
-        <div className="map-cartography-error" role="status">
-          <p>{cartography.message}</p>
-          <button type="button" className="button-secondary" onClick={retryMap}>Reintentar mapa base</button>
-        </div>
-      ) : (
-        <p className="map-base-status" role="status">{cartography.status === "loading" ? "Cargando mapa vectorial de CARTO…" : "Mapa base: CARTO Positron vectorial · OpenStreetMap / CARTO"}</p>
-      )}
+      <div className={mapError ? "map-cartography-error" : "map-base-status"}>
+        <p role="status">{mapError ?? (cartography.status === "loading" ? "Cargando mapa vectorial de CARTO…" : "Mapa base: CARTO Positron vectorial · OpenStreetMap / CARTO")}</p>
+        {mapError && <button type="button" className="button-secondary" onClick={retryMap}>Reintentar mapa base</button>}
+      </div>
     </div>
   );
 }

@@ -41,7 +41,8 @@ export function RankingView() {
         </div>
         {!accessError && <button type="button" className="button-secondary" onClick={query.refetch} disabled={!filters.query || query.status === "loading" || query.refreshing}>{query.refreshing ? "Actualizando ranking…" : "Actualizar ranking"}</button>}
       </div>
-      <RankingFilters key={filters.formKey} initialFields={filters.fields} urlErrors={filters.errors} onApply={filters.apply} onReset={filters.reset} />
+      <RankingFilters formKey={filters.formKey} initialFields={filters.fields} urlErrors={filters.errors} onApply={filters.apply} onReset={filters.reset} />
+      <p className="sr-only" role="status">{query.status === "success" && `Puntos con índice para el período ${query.data.periodo}: ${query.data.puntos.length}.`}</p>
       {!filters.query ? (
         <div className="surface-card ranking-state-panel"><QueryState state="empty" icon="ranking" title="Consulta pendiente de corregir filtros" description="Los parámetros no válidos no se enviaron al servicio. Corrige o restablece los filtros para consultar." /></div>
       ) : query.status === "loading" ? (

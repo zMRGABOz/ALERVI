@@ -197,7 +197,10 @@ function createSessionStore() {
       cancelLogin();
       const allowed = canUseDemoSession();
       const restored = restoreRealSession(configuration);
-      replaceSession(allowed ? demoIdentity(readDemoRole()) : restored.identity, allowed, configuration, restored.endReason);
+      const identity = allowed ? demoIdentity(readDemoRole()) : restored.identity;
+      // Si el efecto se repite, la sesión vencida ya se retiró del almacenamiento.
+      const endReason = identity ? null : restored.endReason ?? (snapshot.configuration === configuration ? snapshot.endReason : null);
+      replaceSession(identity, allowed, configuration, endReason);
     },
     async signIn(credentials: LoginRequest, options: RequestOptions = {}) {
       cancelLogin();

@@ -1976,6 +1976,18 @@ html:has(.public-map-return) {
   gap: 24px;
 }
 
+.inspection-content {
+  --color-gray-300: var(--color-control-border);
+  --color-gray-400: var(--color-text-muted);
+}
+
+.inspection-content label:has(> input[type="file"]) {
+  height: auto;
+  min-height: 8rem;
+  padding-inline: 12px;
+  text-align: center;
+}
+
 .inspection-workspace > .summary-heading .summary-heading__description {
   text-wrap: pretty;
 }
