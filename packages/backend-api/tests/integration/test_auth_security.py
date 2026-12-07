@@ -9,8 +9,11 @@ Verifica:
 - Denegación de acceso a rutas protegidas sin sesión o token (TC-31, D-1).
 """
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 
 @pytest.mark.integration
@@ -469,3 +472,114 @@ def test_tc34_matriz_permisos_por_rol(client: TestClient, auth_headers: dict):
     res_auditoria = client.get("/api/v1/auditoria", headers=auth_headers)
     assert res_usuarios.status_code == 403
     assert res_auditoria.status_code == 403
+
+
+@pytest.mark.integration
+def test_tc31_token_jwt_expirado_rechazado(client: TestClient):
+    """TC-31: Token JWT firmado pero expirado debe ser rechazado con HTTP 401."""
+    from app.core.security import create_access_token
+
+    token_expirado = create_access_token(
+        {"sub": "2", "rol": "inspector", "correo": "inspector@alervi.test"},
+        expires_delta_seconds=-60,
+    )
+    headers = {"Authorization": f"Bearer {token_expirado}"}
+    for ruta in ("/api/v1/ranking", "/api/v1/puntos/101", "/api/v1/factores"):
+        res = client.get(ruta, headers=headers)
+        assert res.status_code == 401
+
+
+@pytest.mark.integration
+def test_rnf_s4_inmutabilidad_sql_evento_auditoria(
+    client: TestClient, admin_auth_headers: dict, db_session
+):
+    """RNF-S-4: La bitácora de auditoría es append-only en API y en 003_rol_permisos.sql."""
+    # 1. La API no expone mutaciones ni borrado sobre /api/v1/auditoria
+    for metodo in ("POST", "PUT", "PATCH", "DELETE"):
+        res = client.request(
+            metodo, "/api/v1/auditoria", headers=admin_auth_headers, json={}
+        )
+        assert res.status_code == 405
+
+    # 2. El script de mínimo privilegio SQL solo otorga SELECT e INSERT a alervi_app
+    sql_path = (
+        Path(__file__).resolve().parents[4]
+        / "packages"
+        / "db"
+        / "migrations"
+        / "003_rol_permisos.sql"
+    )
+    sql_text = sql_path.read_text(encoding="utf-8")
+    assert "GRANT SELECT, INSERT ON evento_auditoria TO alervi_app" in sql_text
+    for line in sql_text.splitlines():
+        if "evento_auditoria" in line and not line.strip().startswith("--"):
+            upper = line.upper()
+            assert "UPDATE" not in upper
+            assert "DELETE" not in upper
+            assert "TRUNCATE" not in upper
+
+    # 3. Si el rol alervi_app existe en la instancia PostgreSQL actual, validar privilegios efectivos
+    rol_existe = db_session.execute(
+        text("SELECT 1 FROM pg_roles WHERE rolname = 'alervi_app'")
+    ).scalar()
+    if rol_existe:
+        assert not db_session.execute(
+            text(
+                "SELECT has_table_privilege('alervi_app', 'evento_auditoria', 'UPDATE')"
+            )
+        ).scalar()
+        assert not db_session.execute(
+            text(
+                "SELECT has_table_privilege('alervi_app', 'evento_auditoria', 'DELETE')"
+            )
+        ).scalar()
+
+
+@pytest.mark.integration
+def test_rnf_s4_auditoria_acciones_criticas_usuarios_y_factores(
+    client: TestClient, admin_auth_headers: dict
+):
+    """RNF-S-4: Crear/editar usuarios y factores registra eventos en evento_auditoria."""
+    res_u_create = client.post(
+        "/api/v1/usuarios",
+        json={
+            "correo": "auditoria.qa@alervi.test",
+            "rol": "inspector",
+            "clave": "ClaveSegura-2026!",
+        },
+        headers=admin_auth_headers,
+    )
+    assert res_u_create.status_code == 201
+    uid = res_u_create.json()["id_usuario"]
+
+    res_u_patch = client.patch(
+        f"/api/v1/usuarios/{uid}",
+        json={"activo": False},
+        headers=admin_auth_headers,
+    )
+    assert res_u_patch.status_code == 200
+
+    res_f_create = client.post(
+        "/api/v1/factores",
+        json={
+            "nombre": "Factor Auditoria QA",
+            "descripcion": "Verificacion RNF-S-4",
+        },
+        headers=admin_auth_headers,
+    )
+    assert res_f_create.status_code == 201
+    fid = res_f_create.json()["id_factor"]
+
+    res_f_patch = client.patch(
+        f"/api/v1/factores/{fid}",
+        json={"descripcion": "Descripcion actualizada RNF-S-4"},
+        headers=admin_auth_headers,
+    )
+    assert res_f_patch.status_code == 200
+
+    for accion in ("usuario_crear", "usuario_editar", "factor_crear", "factor_editar"):
+        res_aud = client.get(
+            f"/api/v1/auditoria?accion={accion}", headers=admin_auth_headers
+        )
+        assert res_aud.status_code == 200
+        assert res_aud.json()["total"] >= 1, f"Falta evento de auditoría: {accion}"
