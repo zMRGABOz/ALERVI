@@ -7,6 +7,7 @@ import { routes } from "../../config/routes";
 import { useSession } from "../../hooks/useSession";
 import { sessionRoleLabels } from "../../types/session";
 import { Icon } from "../UI/Icon";
+import { BrandLockup } from "./BrandMark";
 
 type MunicipalHeaderProps = {
   menuOpen: boolean;
@@ -38,11 +39,7 @@ export function MunicipalHeader({
           <Icon name="menu" />
         </button>
         <Link href={routes.summary} className="municipal-brand" aria-label="ALERVI · Ir al resumen">
-          <span className="municipal-brand__symbol"><Icon name="brand" size={24} /></span>
-          <span>
-            <span className="municipal-brand__name">ALERVI</span>
-            <span className="municipal-brand__description">Plataforma municipal · Concepción</span>
-          </span>
+          <BrandLockup description="Plataforma municipal · Concepción" />
         </Link>
       </div>
       <div className="session-controls">

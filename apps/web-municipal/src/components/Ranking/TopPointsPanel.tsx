@@ -8,6 +8,7 @@ import { pointDetailHref, routes } from "../../config/routes";
 import type { useRanking } from "../../hooks/useRanking";
 import { QueryState } from "../UI/QueryState";
 import { RiskBadge } from "../UI/RiskBadge";
+import { RecalculationNotice } from "../Weights/RecalculationNotice";
 import { RankingErrorState } from "./RankingErrorState";
 
 const indexFormatter = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 3 });
@@ -52,6 +53,7 @@ export function TopPointsPanel({ query, inspectionCounts, selectedId, onSelect }
         <div className="ranking-state-panel"><RankingErrorState error={query.error} onRetry={query.refetch} /></div>
       ) : (
         <>
+          <RecalculationNotice version={query.data.configuracion_version} onRetry={query.refetch} refreshing={query.refreshing} />
           {query.data.puntos.length ? (
             <ul ref={listRef} className="top-point-list" aria-label="Prioridades del ranking municipal">
               {query.data.puntos.map((point) => (

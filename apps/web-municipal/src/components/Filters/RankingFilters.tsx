@@ -6,16 +6,24 @@ import { initialRankingQuery } from "../../config/ranking";
 import { defaultRankingFilterFields, rankingTopOptions, validateRankingFilterFields, type RankingFilterField, type RankingFilterFields, type RankingFiltersValue } from "../../config/ranking-filters";
 
 type RankingFiltersProps = {
+  formKey: string;
   initialFields: RankingFilterFields;
   urlErrors: readonly string[];
   onApply: (filters: RankingFiltersValue) => void;
   onReset: () => void;
 };
 
-export function RankingFilters({ initialFields, urlErrors, onApply, onReset }: RankingFiltersProps) {
+export function RankingFilters({ formKey, initialFields, urlErrors, onApply, onReset }: RankingFiltersProps) {
   const id = useId();
+  const [previousFormKey, setPreviousFormKey] = useState(formKey);
   const [fields, setFields] = useState(initialFields);
   const [submitted, setSubmitted] = useState(false);
+  // Sin desmontar el formulario: el foco permanece en Aplicar o Restablecer.
+  if (previousFormKey !== formKey) {
+    setPreviousFormKey(formKey);
+    setFields(initialFields);
+    setSubmitted(false);
+  }
   const validation = validateRankingFilterFields(fields);
   const errors = submitted || urlErrors.length ? validation.errors : {};
   const messages = [...new Set([...urlErrors, ...Object.values(errors)])];

@@ -44,8 +44,13 @@ export function PointDisplayFilters({ value, totalPoints, allowInspections = fal
   return (
     <section className="surface-card point-display-filters" aria-labelledby={`${id}-title`}>
       <div className="point-display-filters__heading">
-        <h2 id={`${id}-title`}>Filtrar puntos</h2>
-        <p>{description}</p>
+        <div>
+          <h2 id={`${id}-title`}>Filtrar puntos</h2>
+          <p>{description}</p>
+        </div>
+        {!allowInspections && <p className="point-display-filters__criterion">
+          <span>Criterio</span> Criticidad (IP de 0 a 100)
+        </p>}
       </div>
       <form noValidate aria-label="Filtro de puntos" onSubmit={apply}>
         <div className="point-display-filters__grid">
@@ -78,10 +83,6 @@ export function PointDisplayFilters({ value, totalPoints, allowInspections = fal
             </div>
             {errors.criterion && <p id={`${id}-criterion-error`} className="point-display-filters__error" role="alert">{errors.criterion}</p>}
           </div>}
-          {!allowInspections && <div className="point-display-filters__field">
-            <p className="point-display-filters__label">Criterio</p>
-            <p className="point-display-filters__criterion">Criticidad (IP de 0 a 100)</p>
-          </div>}
           <div className="point-display-filters__field">
             <label htmlFor={`${id}-order`}>Orden</label>
             <div className="point-display-filters__control">
@@ -92,15 +93,15 @@ export function PointDisplayFilters({ value, totalPoints, allowInspections = fal
             </div>
             {errors.order && <p id={`${id}-order-error`} className="point-display-filters__error" role="alert">{errors.order}</p>}
           </div>
+          <div className="point-display-filters__actions">
+            <button type="submit" className="button-primary" disabled={unavailable}>Aplicar filtro</button>
+            <button type="button" className="button-secondary" onClick={() => { setFields(defaultPointDisplayFields()); setErrors({}); onChange(null); }}>Restablecer</button>
+          </div>
         </div>
         <p id={helpId} className="point-display-filters__help">{totalPoints === null ? "El rango válido se habilita al consultar los puntos disponibles."
           : totalPoints === 0 ? "El servicio no entregó puntos disponibles."
             : `Ingresa un número entero entre 1 y ${totalPoints.toLocaleString("es-CL")}. Se ordenan los ${totalPoints.toLocaleString("es-CL")} puntos disponibles y se muestran los primeros de acuerdo con la cantidad elegida.`}</p>
-        <div className="point-display-filters__actions">
-          <button type="submit" className="button-primary" disabled={unavailable}>Aplicar filtro</button>
-          <button type="button" className="button-secondary" onClick={() => { setFields(defaultPointDisplayFields()); setErrors({}); onChange(null); }}>Restablecer</button>
-          <p role="status" aria-atomic="true">{describePointDisplayFilter(value)}</p>
-        </div>
+        <p className="point-display-filters__status" role="status" aria-atomic="true">{describePointDisplayFilter(value)}</p>
       </form>
     </section>
   );

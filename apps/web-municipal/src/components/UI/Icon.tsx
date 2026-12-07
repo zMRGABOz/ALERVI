@@ -15,7 +15,8 @@ export type IconName =
   | "map"
   | "layers"
   | "info"
-  | "error";
+  | "error"
+  | "lock";
 
 const paths: Record<IconName, string> = {
   brand: "M6 3 3 21m15-18 3 18M12 3v3m0 5v2m0 5v3",
@@ -35,6 +36,7 @@ const paths: Record<IconName, string> = {
   layers: "m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5",
   info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v6m0-10h.01",
   error: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v6m0 4h.01",
+  lock: "M6 11h12v10H6ZM8 11V7a4 4 0 0 1 8 0v4m-4 4v2",
 };
 
 export function Icon({

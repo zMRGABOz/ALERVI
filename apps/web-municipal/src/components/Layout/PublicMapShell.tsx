@@ -6,6 +6,7 @@ import { municipalEntry } from "../../config/navigation";
 import { routes } from "../../config/routes";
 import { useSession } from "../../hooks/useSession";
 import { Icon } from "../UI/Icon";
+import { BrandLockup } from "./BrandMark";
 import { MunicipalShell } from "./MunicipalShell";
 
 export function PublicMapShell({ children }: { children: ReactNode }) {
@@ -32,8 +33,7 @@ export function PublicMapShell({ children }: { children: ReactNode }) {
       <a href="#contenido-principal" className="skip-link">Saltar al contenido</a>
       <header className="municipal-header public-map-header">
         <Link href={routes.map} className="municipal-brand" aria-label="ALERVI · Mapa público">
-          <span className="municipal-brand__symbol"><Icon name="brand" size={24} /></span>
-          <span><span className="municipal-brand__name">ALERVI</span><span className="municipal-brand__description">Consulta pública · Concepción</span></span>
+          <BrandLockup description="Consulta pública · Concepción" />
         </Link>
         <nav aria-label="Acceso municipal"><Link href={municipalEntry.href} className="button-secondary"><Icon name="summary" size={18} />{municipalEntry.label}</Link></nav>
       </header>

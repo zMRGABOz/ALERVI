@@ -44,7 +44,7 @@ export function RankingTable({ points, detailHref, locationHref, historyHref }: 
           <tbody>
             {points.map((point) => (
               <tr key={point.id_punto}>
-                <td className="ranking-position">{point.posicion_ranking}</td>
+                <td className="ranking-position"><span className="position-marker">{point.posicion_ranking}</span></td>
                 <th scope="row" className="ranking-intersection">{point.nombre_interseccion}</th>
                 <td className="ranking-number ranking-index">{indexFormatter.format(point.indice_prioridad)}</td>
                 <td><RiskBadge level={point.nivel_riesgo} /></td>

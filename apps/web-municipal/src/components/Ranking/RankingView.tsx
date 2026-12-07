@@ -1,12 +1,14 @@
 "use client";
 
 import { initialRankingQuery } from "../../config/ranking";
+import { pickPeriodQuery } from "../../config/ranking-filters";
 import { inspectionHref, pointDetailHref, publicMapHref, routes, safeRankingReturnTo } from "../../config/routes";
 import { useRanking } from "../../hooks/useRanking";
 import { useRankingFilters } from "../../hooks/useRankingFilters";
 import { RankingFilters } from "../Filters/RankingFilters";
 import { Icon } from "../UI/Icon";
 import { QueryState } from "../UI/QueryState";
+import { RecalculationNotice } from "../Weights/RecalculationNotice";
 import { RankingErrorState } from "./RankingErrorState";
 import { RankingMetadata } from "./RankingMetadata";
 import { RankingTable } from "./RankingTable";
@@ -25,6 +27,7 @@ export function RankingView() {
       returnTo,
       rankingPeriod: query.data?.periodo,
       rankingVersion: query.data?.configuracion_version,
+      period: filters.query ? pickPeriodQuery(filters.query) : undefined,
     });
   }
 
@@ -38,7 +41,8 @@ export function RankingView() {
         </div>
         {!accessError && <button type="button" className="button-secondary" onClick={query.refetch} disabled={!filters.query || query.status === "loading" || query.refreshing}>{query.refreshing ? "Actualizando ranking…" : "Actualizar ranking"}</button>}
       </div>
-      <RankingFilters key={filters.formKey} initialFields={filters.fields} urlErrors={filters.errors} onApply={filters.apply} onReset={filters.reset} />
+      <RankingFilters formKey={filters.formKey} initialFields={filters.fields} urlErrors={filters.errors} onApply={filters.apply} onReset={filters.reset} />
+      <p className="sr-only" role="status">{query.status === "success" && `Puntos con índice para el período ${query.data.periodo}: ${query.data.puntos.length}.`}</p>
       {!filters.query ? (
         <div className="surface-card ranking-state-panel"><QueryState state="empty" icon="ranking" title="Consulta pendiente de corregir filtros" description="Los parámetros no válidos no se enviaron al servicio. Corrige o restablece los filtros para consultar." /></div>
       ) : query.status === "loading" ? (
@@ -50,6 +54,7 @@ export function RankingView() {
       ) : (
         <>
           <RankingMetadata ranking={query.data} />
+          <RecalculationNotice version={query.data.configuracion_version} onRetry={query.refetch} refreshing={query.refreshing} />
           <section className="surface-card ranking-results" aria-labelledby="titulo-ranking">
             <div className="panel-header">
               <div><h2 id="titulo-ranking">{offset ? "Resultados comunales" : `Top ${limit} comunal`}</h2><p>{query.data.puntos.length} puntos con índice recibidos · máximo solicitado: {limit}{offset ? ` · desplazamiento solicitado: ${offset}` : ""}</p></div>

@@ -45,6 +45,15 @@ export function parsePublicEnv(values: PublicEnvInput): PublicEnv {
     );
   }
 
+  if (
+    process.env.NODE_ENV === "production" && apiBaseUrl.protocol === "http:" &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(apiBaseUrl.hostname)
+  ) {
+    throw new Error(
+      "Configuración inválida: NEXT_PUBLIC_API_BASE_URL debe usar HTTPS para una API remota en producción.",
+    );
+  }
+
   const cartoBasemapKey = values.NEXT_PUBLIC_CARTO_BASEMAP_KEY?.trim() || null;
   if (cartoBasemapKey && /\s/.test(cartoBasemapKey)) {
     throw new Error(

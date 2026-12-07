@@ -61,8 +61,9 @@ export const municipalNavigation: readonly NavigationGroup[] = [
         label: "Ponderaciones",
         icon: "settings",
         roles: ["administrador"],
-        unavailableReason: "Próximamente",
+        href: routes.weights,
       },
+      { id: "inspectors", label: "Inspectores", icon: "user", roles: ["administrador"], href: routes.inspectors },
     ],
   },
 ];

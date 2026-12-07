@@ -1,4 +1,5 @@
 import type { components } from "../types/api.generated";
+import type { SessionRole, SessionUser } from "../types/session";
 
 type Schema = components["schemas"];
 type Components = readonly [number, number, number, number];
@@ -29,10 +30,7 @@ export const DEMO_DATA = Object.freeze({
 });
 
 // Identidades sintéticas para revisión local; no tienen credenciales ni token.
-export const demoUsers: Record<
-  "inspector" | "administrador",
-  Schema["UsuarioResponse"]
-> = {
+export const demoUsers: Record<SessionRole, SessionUser> = {
   inspector: {
     id_usuario: 9001,
     correo: "inspector@demo.alervi.test",
