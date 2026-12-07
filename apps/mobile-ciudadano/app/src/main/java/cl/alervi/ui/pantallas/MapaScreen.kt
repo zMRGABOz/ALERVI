@@ -89,6 +89,7 @@ fun MapaScreen(
     onPuntoSeleccionado: (Int) -> Unit,
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
+    onReintentarSincronizacion: () -> Unit = {},
     onFiltrarNivel: (NivelRiesgo?) -> Unit = {},
     permisoUbicacionConcedido: Boolean = false,
     puntosAdvertidos: Set<Int> = emptySet(),
@@ -175,6 +176,7 @@ fun MapaScreen(
                         if (estado.desdeCacheLocal) {
                             Spacer(Modifier.height(8.dp))
                             ChipModoSinConexion(
+                                onClick = onReintentarSincronizacion,
                                 modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
@@ -274,8 +276,18 @@ private fun ChipFiltroMapa(
 }
 
 @Composable
-private fun ChipModoSinConexion(modifier: Modifier = Modifier) {
-    TarjetaAlervi(modifier = modifier) {
+private fun ChipModoSinConexion(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val etiquetaReintento = stringResource(R.string.mapa_modo_sin_conexion_reintentar)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = SuperficieAlervi,
+        border = BorderStroke(1.dp, BordeAlervi),
+        modifier = modifier.semantics { contentDescription = etiquetaReintento },
+    ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
