@@ -10,6 +10,7 @@ export const routes = {
   ranking: "/ranking",
   terreno: "/terreno",
   weights: "/ponderaciones",
+  inspectors: "/inspectores",
 } as const;
 
 export type PointNavigationContext = {
@@ -156,6 +157,7 @@ export function safeLoginReturnTo(value: string | undefined): string {
     if (url.origin !== "https://alervi.local") return routes.summary;
     if (url.pathname === routes.summary) return routes.summary;
     if (url.pathname === routes.weights) return routes.weights;
+    if (url.pathname === routes.inspectors) return routes.inspectors;
     if (url.pathname === routes.ranking) return safeRankingReturnTo(value);
     const match = /^\/puntos\/([1-9]\d*)$/.exec(url.pathname);
     const id = match ? parsePointId(match[1]) : null;
@@ -186,5 +188,6 @@ export function firstAccessHref(returnTo?: string): string {
 
 export function firstAccessDestination(returnTo: string, role: SessionRole): string {
   const destination = safeLoginReturnTo(returnTo);
-  return role === "inspector" && destination === routes.weights ? routes.summary : destination;
+  const adminOnly = destination === routes.weights || destination === routes.inspectors;
+  return role === "inspector" && adminOnly ? routes.summary : destination;
 }

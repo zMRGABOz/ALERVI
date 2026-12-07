@@ -63,6 +63,7 @@ export const municipalNavigation: readonly NavigationGroup[] = [
         roles: ["administrador"],
         href: routes.weights,
       },
+      { id: "inspectors", label: "Inspectores", icon: "user", roles: ["administrador"], href: routes.inspectors },
     ],
   },
 ];
