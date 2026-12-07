@@ -43,7 +43,7 @@ function DirectoryPage({ tab, query, offset, session, selectedInspector, onView,
   session: RealSession;
   selectedInspector: number | null;
   onView: (idInspector: number) => void;
-  onRefresh: () => void;
+  onRefresh: (notice?: string) => void;
   onPage: (offset: number) => void;
   onDeactivate: (account: InspectorAccount, trigger: HTMLButtonElement) => void;
 }) {
@@ -196,7 +196,7 @@ function InspectorDirectory({ session }: { session: RealSession }) {
         role="tabpanel" tabIndex={0} hidden={key !== tab}>
         <h2 className="sr-only">{key === "active" ? "Inspectores activos" : "Inspectores dados de baja"}</h2>
         {key === tab && <DirectoryPage tab={tab} query={pages[key]} offset={offsets[key]}
-          session={session} selectedInspector={selectedInspector} onView={toggleHistory} onRefresh={refreshQueries}
+          session={session} selectedInspector={selectedInspector} onView={toggleHistory} onRefresh={refresh}
           onPage={(offset) => {
             document.getElementById(`${id}-panel-${key}`)?.focus();
             setSelectedInspector(null);

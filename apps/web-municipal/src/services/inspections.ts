@@ -145,18 +145,20 @@ function inspectorFicha(value: unknown, idInspector: number): InspectorFicha {
     nombre_interseccion: typeof nombre_interseccion === "string" ? nombre_interseccion.trim() : undefined };
 }
 
+async function readInspectorHistory(query: InspectorHistoryQuery, options: AuthenticatedRequestOptions): Promise<InspectorHistoryPage> {
+  const value = await apiRequest<unknown>("/api/v1/inspections", { ...options, auth: "required", query });
+  if (!isRecord(value) || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < 0 ||
+      !Array.isArray(value.fichas) || value.fichas.length > Math.min(query.limit, Math.max(0, value.total - query.offset))) {
+    return invalidInspectorHistory();
+  }
+  // El listado conserva solo los campos de la página; las notas y la evidencia se leen por ID.
+  const fichas = value.fichas.map((ficha: unknown) => inspectorFicha(ficha, query.id_inspector));
+  if (new Set(fichas.map((ficha) => ficha.id_ficha)).size !== fichas.length) return invalidInspectorHistory();
+  return { total: value.total, fichas };
+}
+
 export function listInspectorFichas(query: InspectorHistoryQuery, options: AuthenticatedRequestOptions): Promise<InspectorHistoryPage> {
-  return readCachedQuery(inspectorHistoryKey(query), options, async (signal) => {
-    const value = await apiRequest<unknown>("/api/v1/inspections", { ...options, auth: "required", signal, query });
-    if (!isRecord(value) || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < 0 ||
-        !Array.isArray(value.fichas) || value.fichas.length > Math.min(query.limit, Math.max(0, value.total - query.offset))) {
-      return invalidInspectorHistory();
-    }
-    // El listado conserva solo los campos de la página; las notas y la evidencia se leen por ID.
-    const fichas = value.fichas.map((ficha: unknown) => inspectorFicha(ficha, query.id_inspector));
-    if (new Set(fichas.map((ficha) => ficha.id_ficha)).size !== fichas.length) return invalidInspectorHistory();
-    return { total: value.total, fichas };
-  });
+  return readCachedQuery(inspectorHistoryKey(query), options, (signal) => readInspectorHistory(query, { ...options, signal }));
 }
 
 function photoHref(value: unknown): string | null {
@@ -192,6 +194,25 @@ export function getInspectorFicha(idInspector: number, idFicha: number, options:
       }),
     };
   });
+}
+
+export function deleteFicha(idFicha: number, options: AuthenticatedRequestOptions): Promise<void> {
+  return apiRequest(`/api/v1/inspections/${idFicha}`, { ...options, auth: "required", method: "DELETE", response: "no-content" });
+}
+
+export async function checkFichaRemoval(ficha: InspectorFicha, options: AuthenticatedRequestOptions) {
+  // No usar la caché: una foto visible o una página previa no acreditan el estado tras un DELETE incierto.
+  const [present, { total }] = await Promise.all([
+    apiRequest<unknown>(`/api/v1/inspections/${ficha.id_ficha}`, { ...options, auth: "required" }).then((value) => {
+      if (inspectorFicha(value, ficha.id_inspector).id_ficha !== ficha.id_ficha) return invalidInspectorHistory();
+      return true;
+    }, (error: unknown) => {
+      if (error instanceof ApiError && error.status === 404) return false;
+      throw error;
+    }),
+    readInspectorHistory({ id_inspector: ficha.id_inspector, limit: 1, offset: 0 }, options),
+  ]);
+  return { present, total };
 }
 
 export async function createFicha(

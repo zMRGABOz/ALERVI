@@ -4,8 +4,10 @@ import { useCallback, useId, useRef, useState } from "react";
 import { useCachedQuery } from "../../hooks/useCachedQuery";
 import type { ApiError } from "../../services/api";
 import { getInspectorFicha, inspectorFichaKey, inspectorHistoryKey, listInspectorFichas, type InspectorFicha } from "../../services/inspections";
+import { getCachedQuery, invalidateInspectionQueries } from "../../services/query-cache";
 import type { InspectorAccount } from "../../services/usuarios";
 import type { RealSession } from "../../types/session";
+import { EliminarFicha } from "./EliminarFicha";
 import styles from "./inspectores.module.css";
 
 const PAGE_SIZES = [1, 10, 20];
@@ -32,7 +34,12 @@ function Punto({ ficha }: { ficha: InspectorFicha }) {
   return <>{ficha.nombre_interseccion ? `${ficha.nombre_interseccion} · ` : ""}Punto #{ficha.id_punto}</>;
 }
 
-function DetalleFicha({ account, idFicha, session }: { account: InspectorAccount; idFicha: number; session: RealSession }) {
+function DetalleFicha({ account, idFicha, session, onDelete }: {
+  account: InspectorAccount;
+  idFicha: number;
+  session: RealSession;
+  onDelete: (ficha: InspectorFicha, trigger: HTMLButtonElement) => void;
+}) {
   const idInspector = account.id_usuario;
   const load = useCallback(() => getInspectorFicha(idInspector, idFicha, { session }), [idInspector, idFicha, session]);
   const query = useCachedQuery(inspectorFichaKey(idInspector, idFicha), load, session);
@@ -66,18 +73,25 @@ function DetalleFicha({ account, idFicha, session }: { account: InspectorAccount
         </li>)}
       </ul> : <p>No se adjuntaron fotografías.</p>}
     </div>
+    {session.rol === "administrador" && <div className={styles.fichaActions}>
+      <button type="button" className={`button-secondary ${styles.remove}`}
+        onClick={(event) => onDelete(ficha, event.currentTarget)}>Eliminar ficha</button>
+    </div>}
   </div>;
 }
 
 export function FichasInspector({ account, session, onRefresh }: {
   account: InspectorAccount;
   session: RealSession;
-  onRefresh: () => void;
+  onRefresh: (notice?: string) => void;
 }) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
   const [{ limit, offset }, setPage] = useState({ limit: 10, offset: 0 });
   const [idFicha, setIdFicha] = useState<number | null>(null);
+  const [deletion, setDeletion] = useState<InspectorFicha | null>(null);
+  const [pendingChecks, setPendingChecks] = useState<ReadonlySet<number>>(() => new Set());
   const idInspector = account.id_usuario;
   const load = useCallback(() => listInspectorFichas({ id_inspector: idInspector, limit, offset }, { session }), [idInspector, limit, offset, session]);
   const query = useCachedQuery(inspectorHistoryKey({ id_inspector: idInspector, limit, offset }), load, session);
@@ -93,10 +107,34 @@ export function FichasInspector({ account, session, onRefresh }: {
     changePage({ limit, offset: nextOffset });
   }
 
-  return <section className={styles.history} aria-labelledby={`${id}-title`}>
+  // Ajustar la página solo con el total que acaba de responder el servidor.
+  if (page && !query.refreshing && offset > 0 && offset >= page.total) {
+    changePage({ limit, offset: Math.floor(Math.max(0, page.total - 1) / limit) * limit });
+  }
+
+  function closeDeletion(restoreTrigger = true) {
+    const trigger = deleteTrigger.current;
+    deleteTrigger.current = null;
+    setDeletion(null);
+    requestAnimationFrame(() => {
+      if (restoreTrigger && trigger?.isConnected) trigger.focus();
+      else heading.current?.focus();
+    });
+  }
+
+  function afterRemoval(ficha: InspectorFicha, outcome: "deleted" | "missing") {
+    closeDeletion(false);
+    setIdFicha(null);
+    getCachedQuery(inspectorFichaKey(ficha.id_inspector, ficha.id_ficha), session).invalidate(true);
+    invalidateInspectionQueries(session, ficha.id_punto);
+    onRefresh(outcome === "deleted" ? `Ficha #${ficha.id_ficha} eliminada.` : `La ficha #${ficha.id_ficha} ya no está disponible.`);
+  }
+
+  return <>
+  <section className={styles.history} aria-labelledby={`${id}-title`}>
     <div className={styles.historyHeader}>
       <h4 id={`${id}-title`} ref={heading} tabIndex={-1}>Fichas de <span translate="no">{account.correo}</span></h4>
-      <button type="button" className="button-secondary" onClick={onRefresh}>Actualizar historial</button>
+      <button type="button" className="button-secondary" onClick={() => onRefresh()}>Actualizar historial</button>
     </div>
     <div className={styles.historyControls}>
       <div role="status">
@@ -126,7 +164,10 @@ export function FichasInspector({ account, session, onRefresh }: {
               onClick={() => setIdFicha(expanded ? null : ficha.id_ficha)}>{expanded ? "Ocultar detalle" : "Ver detalle"}</button>
           </div>
           <div id={detailId} hidden={!expanded}>
-            {expanded && <DetalleFicha account={account} idFicha={ficha.id_ficha} session={session} />}
+            {expanded && <DetalleFicha account={account} idFicha={ficha.id_ficha} session={session} onDelete={(detail, trigger) => {
+              deleteTrigger.current = trigger;
+              setDeletion(detail);
+            }} />}
           </div>
         </li>;
       })}
@@ -141,5 +182,14 @@ export function FichasInspector({ account, session, onRefresh }: {
           onClick={() => goTo(offset + limit)}>Siguiente</button>
       </div>
     </div>}
-  </section>;
+  </section>
+    {deletion && <EliminarFicha ficha={deletion} correo={account.correo} session={session}
+      pending={pendingChecks.has(deletion.id_ficha)} onPendingChange={(pending) => setPendingChecks((previous) => {
+        const next = new Set(previous);
+        if (pending) next.add(deletion.id_ficha);
+        else next.delete(deletion.id_ficha);
+        return next;
+      })}
+      onDismiss={() => closeDeletion()} onRemoved={(outcome) => afterRemoval(deletion, outcome)} onRefresh={onRefresh} />}
+  </>;
 }

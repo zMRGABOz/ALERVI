@@ -124,10 +124,14 @@ function createHttpError(status: number, body: unknown): ApiError {
   });
 }
 
+type ApiPath = `/api/v1/${string}`;
+
+export function apiRequest(path: ApiPath, options: ApiRequestOptions & { response: "no-content" }): Promise<void>;
+export function apiRequest<TResponse>(path: ApiPath, options?: ApiRequestOptions): Promise<TResponse>;
 export async function apiRequest<TResponse>(
-  path: `/api/v1/${string}`,
-  options: ApiRequestOptions = {},
-): Promise<TResponse> {
+  path: ApiPath,
+  options: ApiRequestOptions & { response?: "no-content" } = {},
+): Promise<TResponse | void> {
   const url = new URL(path, env.apiBaseUrl);
 
   for (const [key, value] of Object.entries(options.query ?? {})) {
@@ -217,6 +221,13 @@ export async function apiRequest<TResponse>(
       }
 
       throw createHttpError(response.status, errorBody);
+    }
+
+    if (options.response === "no-content") {
+      if (response.status === 204) return;
+      throw new ApiError("El servicio no devolvió la confirmación esperada.", {
+        status: response.status, code: "RESPUESTA_INESPERADA",
+      });
     }
 
     try {

@@ -99,6 +99,7 @@
 .dialog::backdrop { background: var(--color-overlay); }
 .dialog h2 { color: var(--color-heading); font-size: 1.25rem; font-weight: 650; }
 .dialog p { line-height: 1.6; }
+.dialog dd { overflow-wrap: anywhere; }
 .dialog .actions { justify-content: flex-end; }
 .dialog button[aria-disabled="true"],
 .pagination button:disabled { cursor: default; opacity: 0.65; }
@@ -201,6 +202,7 @@
 .note { white-space: pre-wrap; }
 .factors, .photoLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .factors li { border-radius: 6px; padding: 4px 8px; background: var(--color-info-bg); color: var(--color-info); }
+.fichaActions { border-top: 1px solid var(--color-border); padding-top: 12px; }
 
 .accountActions button,
 .history :is(button, a, select) { touch-action: manipulation; }
