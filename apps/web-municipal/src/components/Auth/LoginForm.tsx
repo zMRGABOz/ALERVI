@@ -84,7 +84,7 @@ export function LoginForm({ returnTo }: { returnTo: string }) {
   }
 
   return (
-    <AccessShell title="Acceso municipal" titleId={`${id}-title`}>
+    <AccessShell title="Acceso municipal" titleId={`${id}-title`} description="Ingresa con tu correo institucional y tu contraseña.">
       {status === "initializing" ? <SessionVerificationNotice />
         : status === "first-access" ? <p role="status">Abriendo el cambio obligatorio de contraseña…</p>
         : session ? <div className="login-session">

@@ -2,6 +2,16 @@ import { scoringFactors, scoringIssues, type PointDetail } from "../../services/
 import { QueryState } from "../UI/QueryState";
 import { formatDetailValue } from "./format";
 
+/** Barra decorativa del aporte sobre la escala completa del IP (0–100). La cifra sigue siendo el dato. */
+function ContributionBar({ value }: { value: unknown }) {
+  const width = typeof value === "number" && Number.isFinite(value) ? Math.min(Math.max(value, 0), 100) : 0;
+  return (
+    <span className="contribution-bar" aria-hidden="true">
+      <span style={{ width: `${width}%` }} />
+    </span>
+  );
+}
+
 export function ScoringBreakdown({ detail }: { detail: PointDetail }) {
   const scoring = detail.estado_indice === "SIN_INDICE_DISPONIBLE" ? null : detail.desglose_scoring;
   const issues = scoringIssues(detail);
@@ -29,7 +39,12 @@ export function ScoringBreakdown({ detail }: { detail: PointDetail }) {
                   <th scope="row">{factor.label} <span className="text-muted">({factor.symbol})</span></th>
                   <td className="detail-number">{formatDetailValue(scoring[factor.value])}</td>
                   <td className="detail-number">{formatDetailValue(scoring[factor.weight])}</td>
-                  <td className="detail-number">{formatDetailValue(scoring[factor.contribution])}</td>
+                  <td className="detail-number">
+                    <span className="contribution-cell">
+                      <ContributionBar value={scoring[factor.contribution]} />
+                      {formatDetailValue(scoring[factor.contribution])}
+                    </span>
+                  </td>
                 </tr>
               ))}</tbody>
             </table>

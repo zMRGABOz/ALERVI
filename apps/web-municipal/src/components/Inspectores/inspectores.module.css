@@ -27,7 +27,7 @@
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--color-control-border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--color-heading);
   font-size: 0.875rem;
   font-weight: 600;
@@ -64,19 +64,31 @@
 }
 
 .statusBadge {
-  border-radius: 6px;
-  padding: 5px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 999px;
+  padding: 3px 10px 3px 8px;
   font-size: 0.8125rem;
   font-weight: 600;
+}
+
+.statusBadge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .statusBadge[data-tone="inactive"] { color: var(--color-text-muted); background: var(--color-unscored-bg); }
 .statusBadge[data-tone="changed"] { color: var(--color-success); background: var(--color-success-bg); }
 .statusBadge[data-tone="pending"] { color: var(--color-info); background: var(--color-info-bg); }
-.mask { font-family: monospace; color: var(--color-text-muted); }
+.mask { color: var(--color-text-muted); letter-spacing: 0.1em; }
 .remove { color: var(--color-risk-critical); }
 .danger { background: var(--color-risk-critical); border-color: var(--color-risk-critical); }
-.danger:hover { background: var(--color-risk-critical); text-decoration: underline; }
+.danger:not(:disabled):hover { background: #6f1832; border-color: #6f1832; }
 
 .dialog {
   position: fixed;
@@ -90,14 +102,23 @@
   background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-dialog);
   font-size: 0.9375rem;
 }
 
-.dialog[open] { display: grid; gap: 16px; }
+.dialog[open] { display: grid; gap: 16px; animation: dialog-in 200ms var(--ease-out); }
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open] { animation: none; }
+}
 .dialog::backdrop { background: var(--color-overlay); }
-.dialog h2 { color: var(--color-heading); font-size: 1.25rem; font-weight: 650; }
+.dialog h2 { color: var(--color-heading); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.015em; }
 .dialog p { line-height: 1.6; }
 .dialog dd { overflow-wrap: anywhere; }
 .dialog .actions { justify-content: flex-end; }
@@ -109,18 +130,18 @@
   gap: 10px;
   padding: 14px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--color-surface-muted);
 }
 
 .credentials dt { color: var(--color-text-muted); font-size: 0.8125rem; }
-.temporary { color: var(--color-heading); overflow-wrap: anywhere; user-select: all; }
+.temporary { color: var(--color-heading); font-family: var(--font-mono); overflow-wrap: anywhere; user-select: all; }
 
 .notice {
   margin-bottom: 12px;
   padding: 10px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--color-info);
   background: var(--color-info-bg);
   overflow-wrap: anywhere;
@@ -130,7 +151,7 @@
 .history {
   margin: 0 clamp(12px, 3vw, 24px) 16px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--color-surface-muted);
   overflow-wrap: anywhere;
 }
@@ -164,14 +185,14 @@
   min-height: 44px;
   padding: 6px 8px;
   border: 1px solid var(--color-control-border);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-heading);
 }
 
 .fichaList { background: var(--color-surface); }
 .fichaList > li { border-top: 1px solid var(--color-border); }
-.fichaList > li:last-child { border-radius: 0 0 8px 8px; }
+.fichaList > li:last-child { border-radius: 0 0 var(--radius-control) var(--radius-control); }
 
 .historyMessage,
 .historyError,
@@ -191,7 +212,7 @@
   gap: 16px;
   margin: 0 12px 12px;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   font-size: 0.875rem;
 }
 
@@ -201,7 +222,7 @@
 .fichaMeta dd { font-weight: 600; }
 .note { white-space: pre-wrap; }
 .factors, .photoLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.factors li { border-radius: 6px; padding: 4px 8px; background: var(--color-info-bg); color: var(--color-info); }
+.factors li { border-radius: 999px; padding: 4px 8px; background: var(--color-info-bg); color: var(--color-info); }
 .fichaActions { border-top: 1px solid var(--color-border); padding-top: 12px; }
 
 .accountActions button,

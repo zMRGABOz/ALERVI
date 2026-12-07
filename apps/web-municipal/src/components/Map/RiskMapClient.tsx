@@ -1,7 +1,7 @@
 "use client";
 
 import { GeoJSONSource, LngLatBounds, Map as MapLibreMap, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { publicMapConfig, withCartoBasemapKey } from "../../config/map";
 import { riskLevels } from "../../config/risk-levels";
 import { toMapLibrePoints, toMapPosition, type RiskColors } from "./maplibre-points";
@@ -84,6 +84,10 @@ function fitAllPoints(map: MapLibreMap, points: readonly PublicRiskPoint[]) {
 function pointPopup(point: PublicRiskPoint, scopeLabel: string, onClose: () => void): HTMLElement {
   const content = document.createElement("div");
   content.className = "public-point-popup";
+  // Destino del foco cuando el punto se elige desde una lista; Esc lo cierra.
+  content.setAttribute("role", "group");
+  content.setAttribute("aria-label", `Información de ${point.nombre_interseccion}`);
+  content.tabIndex = -1;
   const header = document.createElement("div");
   header.className = "public-point-popup__header";
   const title = document.createElement("h3");
@@ -128,10 +132,50 @@ function dismissPopup(map: MapLibreMap, popup: Popup, { selectedId, onSelect }: 
   if (selectedId === null || !popup.isOpen()) return;
   popup.remove();
   onSelect(selectedId);
+  // El foco queda en el mapa para seguir moviéndolo con las flechas.
   map.getCanvas().focus({ preventScroll: true });
 }
 
-function updateSelection(map: MapLibreMap, popup: Popup, snapshot: MapSnapshot) {
+const PAN_STEP = 100;
+const PAN_KEYS: Record<string, [number, number]> = {
+  ArrowUp: [0, -PAN_STEP],
+  ArrowDown: [0, PAN_STEP],
+  ArrowLeft: [-PAN_STEP, 0],
+  ArrowRight: [PAN_STEP, 0],
+};
+
+/** Desde la información del punto, flechas y +/- siguen controlando el mapa. */
+function handlePopupNavigation(map: MapLibreMap, key: string): boolean {
+  const pan = PAN_KEYS[key];
+  if (pan) {
+    map.panBy(pan, { duration: 0 });
+    return true;
+  }
+  if (key === "+" || key === "=") {
+    map.zoomIn({ duration: 0 });
+    return true;
+  }
+  if (key === "-" || key === "_") {
+    map.zoomOut({ duration: 0 });
+    return true;
+  }
+  return false;
+}
+
+type MapRefs = {
+  map: RefObject<MapLibreMap | null>;
+  popup: RefObject<Popup | null>;
+  snapshot: RefObject<MapSnapshot>;
+};
+
+function dismissSelection(refs: MapRefs) {
+  const map = refs.map.current;
+  const popup = refs.popup.current;
+  if (!map || !popup) return;
+  dismissPopup(map, popup, refs.snapshot.current);
+}
+
+function updateSelection(map: MapLibreMap, popup: Popup, snapshot: MapSnapshot, onDismiss: () => void) {
   if (!map.getLayer(SELECTION_LAYER)) return;
   map.setFilter(SELECTION_LAYER, ["==", ["get", "id_punto"], snapshot.selectedId ?? -1]);
   const selected = snapshot.points.find((point) => point.id_punto === snapshot.selectedId);
@@ -146,7 +190,7 @@ function updateSelection(map: MapLibreMap, popup: Popup, snapshot: MapSnapshot) 
     duration: 0,
   });
   popup.setLngLat(position)
-    .setDOMContent(pointPopup(selected, snapshot.scopeLabel, () => dismissPopup(map, popup, snapshot)))
+    .setDOMContent(pointPopup(selected, snapshot.scopeLabel, onDismiss))
     .addTo(map);
 }
 
@@ -175,6 +219,8 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
   const mapRef = useRef<MapLibreMap | null>(null);
   const popupRef = useRef<Popup | null>(null);
   const colorsRef = useRef<MapColors | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const refs = useMemo<MapRefs>(() => ({ map: mapRef, popup: popupRef, snapshot: snapshotRef }), []);
   const [cartography, setCartography] = useState<CartographyState>(LOADING);
   const [attempt, setAttempt] = useState(0);
 
@@ -193,13 +239,22 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
     }
     // Cambiar la selección no vuelve a encuadrar toda la capa comunal.
     if (layerChanged) fitAllPoints(map, displayedPoints);
-    if (pointsChanged || previous.selectedId !== selectedId || previous.selectionRevision !== selectionRevision || previous.scopeLabel !== scopeLabel) {
-      updateSelection(map, popup, snapshot);
+    const selectionChanged = previous.selectedId !== selectedId || previous.selectionRevision !== selectionRevision;
+    if (pointsChanged || selectionChanged || previous.scopeLabel !== scopeLabel) {
+      const active = document.activeElement;
+      updateSelection(map, popup, snapshot, () => dismissSelection(refs));
+      // Una selección hecha desde un control fuera del mapa (lista o panel) lleva el foco
+      // a la información del punto. La carga inicial y el clic en un marcador no lo mueven.
+      const content = popup.isOpen() ? popup.getElement().querySelector<HTMLElement>(".public-point-popup") : null;
+      if (selectionChanged && content && active instanceof HTMLElement && active !== document.body && !viewportRef.current?.contains(active)) {
+        content.focus({ preventScroll: true });
+        viewportRef.current?.scrollIntoView({ block: "nearest" });
+      }
     }
     if (zoomOutOnDeselect && previous.selectedId !== null && selectedId === null && !layerChanged) {
       map.easeTo({ zoom: Math.max(map.getMinZoom(), map.getZoom() - 1), duration: 0 });
     }
-  }, [points, displayedPoints, selectedId, selectionRevision, scopeLabel, onSelect, zoomOutOnDeselect]);
+  }, [points, displayedPoints, selectedId, selectionRevision, scopeLabel, onSelect, zoomOutOnDeselect, refs]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -253,7 +308,7 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
         const snapshot = snapshotRef.current;
         addRiskLayers(currentMap, snapshot, colors);
         fitAllPoints(currentMap, snapshot.points);
-        updateSelection(currentMap, popup, snapshot);
+        updateSelection(currentMap, popup, snapshot, () => dismissSelection(refs));
       });
       currentMap.on("idle", () => {
         if (!active) return;
@@ -285,7 +340,7 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
         width = container.clientWidth;
         height = container.clientHeight;
         currentMap.resize();
-        if (snapshotRef.current.selectedId !== null) updateSelection(currentMap, popup, snapshotRef.current);
+        if (snapshotRef.current.selectedId !== null) updateSelection(currentMap, popup, snapshotRef.current, () => dismissSelection(refs));
       });
       observer.observe(container);
     } catch {
@@ -310,7 +365,7 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
       mapRef.current = null;
       popupRef.current = null;
     };
-  }, [attempt, keyboardHelpId]);
+  }, [attempt, keyboardHelpId, refs]);
 
   function retryMap() {
     resetButtonRef.current?.focus();
@@ -329,16 +384,20 @@ export default function RiskMapClient({ points, selectedId, selectionRevision = 
   return (
     <div className="risk-map">
       <div className="risk-map-toolbar">
-        <p id={keyboardHelpId}>Elige un marcador o un punto de la lista. Con el foco en el mapa, usa las flechas para moverte y Esc para cerrar la información del punto.</p>
+        <p id={keyboardHelpId}>Elige un marcador o un punto de la lista. Al elegirlo desde la lista, el foco pasa a su información en el mapa. Usa las flechas para mover el mapa, las teclas + y - para acercar o alejar, y Esc para cerrar la información.</p>
         <button ref={resetButtonRef} type="button" className="button-secondary" onClick={resetView}>Ver todos los puntos</button>
       </div>
-      <div role="region" aria-label={ariaLabel} className="risk-map-viewport" onKeyDown={(event) => {
+      <div ref={viewportRef} role="region" aria-label={ariaLabel} className="risk-map-viewport" onKeyDown={(event) => {
         const map = mapRef.current;
         const popup = popupRef.current;
-        if (event.key !== "Escape" || !map || !popup?.isOpen()) return;
-        if (event.target !== map.getCanvas() && (!(event.target instanceof Node) || !popup.getElement().contains(event.target))) return;
-        event.preventDefault();
-        dismissPopup(map, popup, snapshotRef.current);
+        if (!map || !popup?.isOpen()) return;
+        const inPopup = event.target instanceof Node && popup.getElement().contains(event.target);
+        if (event.key === "Escape" && (inPopup || event.target === map.getCanvas())) {
+          event.preventDefault();
+          dismissSelection(refs);
+          return;
+        }
+        if (inPopup && !event.altKey && !event.ctrlKey && !event.metaKey && handlePopupNavigation(map, event.key)) event.preventDefault();
       }}>
         <div ref={containerRef} className="risk-map-canvas" />
       </div>

@@ -18,7 +18,7 @@ export function UrbanContext({ urban }: { urban: UrbanData | null }) {
       <div className="panel-header"><div><h2 id="titulo-entorno">Entorno urbano informado</h2><p>Conteos y distancias proporcionados por el servicio</p></div></div>
       {urban ? (
         <div className="point-section-body">
-          <dl className="point-detail-metadata">
+          <dl className="urban-stats">
             <div><dt>Radio de consulta</dt><dd>{urban.buffer_metros === null ? "No informado" : `${formatDetailValue(urban.buffer_metros)} m`}</dd></div>
             <div><dt>Colegios en el radio</dt><dd>{formatDetailValue(urban.total_colegios_buffer)}</dd></div>
             <div><dt>Paraderos en el radio</dt><dd>{formatDetailValue(urban.total_paraderos_buffer)}</dd></div>
