@@ -1,0 +1,107 @@
+name: CI E2E (Playwright)
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+    paths:
+      - 'e2e/**'
+      - 'apps/web-municipal/**'
+      - 'packages/backend-api/**'
+      - 'packages/db/migrations/**'
+      - 'packages/db/seeds/**'
+      - 'packages/db/ingest/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/ci-e2e.yml'
+  pull_request:
+    branches:
+      - develop
+      - main
+    paths:
+      - 'e2e/**'
+      - 'apps/web-municipal/**'
+      - 'packages/backend-api/**'
+      - 'packages/db/migrations/**'
+      - 'packages/db/seeds/**'
+      - 'packages/db/ingest/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/ci-e2e.yml'
+
+jobs:
+  e2e-web:
+    name: E2E Web Flow (Playwright Mock) - RNF-M-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: 'apps/web-municipal/.nvmrc'
+
+      - name: Install Web dependencies
+        working-directory: apps/web-municipal
+        run: npm ci
+
+      - name: Install E2E dependencies
+        working-directory: e2e
+        run: npm ci
+
+      - name: Install Playwright browsers (Chromium, Firefox, WebKit)
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run Playwright E2E tests (mock)
+        working-directory: e2e
+        run: npm run test:e2e
+
+  e2e-real:
+    name: E2E Stack Real (PostGIS + Backend alervi_app + Web) - RNF-M-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start full ALERVI stack with Docker Compose
+        run: docker compose up -d --build --wait
+
+      - name: Verify backend health and public map endpoint
+        run: |
+          curl -sf http://localhost:8000/health
+          curl -sf "http://localhost:8000/api/v1/publico/riesgo?comuna=Concepci%C3%B3n" > /dev/null
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: 'apps/web-municipal/.nvmrc'
+
+      - name: Install E2E dependencies
+        working-directory: e2e
+        run: npm ci
+
+      - name: Install Playwright browsers (Chromium, Firefox, WebKit)
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run Playwright E2E tests against real stack
+        working-directory: e2e
+        env:
+          E2E_SKIP_WEBSERVER: "1"
+          E2E_BASE_URL: "http://localhost:3000"
+          NEXT_PUBLIC_API_MODE: "api"
+          NEXT_PUBLIC_API_BASE_URL: "http://localhost:8000"
+        run: npm run test:e2e
+
+      - name: Dump Docker Compose logs on failure
+        if: failure()
+        run: docker compose logs --tail=100
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose down -v

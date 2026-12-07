@@ -1,0 +1,130 @@
+# ============================================================
+#  ALERVI — Docker Compose (Desarrollo Local)
+# ============================================================
+#  Uso:
+#    cp .env.example .env        # (solo la primera vez)
+#    docker compose up -d        # levantar todo
+#    docker compose logs -f      # ver logs en tiempo real
+#    docker compose down         # detener todo
+#    docker compose down -v      # detener y borrar datos de BD
+# ============================================================
+
+services:
+
+  # ---- Base de Datos (PostgreSQL + PostGIS) ----
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: alervi-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alervi_db}
+      POSTGRES_USER: ${POSTGRES_USER:-alervi_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alervi_dev_2026}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./packages/db/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-alervi_user} -d ${POSTGRES_DB:-alervi_db}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+# ---- Carga de datos ----
+  datos-dev:
+    build:
+      context: packages/db
+      dockerfile: ingest/Dockerfile
+    container_name: alervi-datos-dev
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-alervi_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-alervi_dev_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-alervi_db}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-alervi_app_db_2026}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # ---- Backend API (FastAPI) ----
+  backend:
+    build:
+      context: ./packages/backend-api
+      dockerfile: Dockerfile
+    container_name: alervi-backend
+    environment:
+      DATABASE_URL: "postgresql://alervi_app:${APP_DB_PASSWORD:-alervi_app_db_2026}@db:5432/${POSTGRES_DB:-alervi_db}"
+      BACKEND_SECRET_KEY: ${BACKEND_SECRET_KEY:-dev-secret-key-cambiar-en-prod}
+      BACKEND_DEBUG: ${BACKEND_DEBUG:-true}
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      ADMIN_MFA_DEFAULT_CODE: ${ADMIN_MFA_DEFAULT_CODE:-482910}
+      ADMIN_TOTP_SECRET: ${ADMIN_TOTP_SECRET:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-fichas}
+      PHOTO_STORAGE_BACKEND: ${PHOTO_STORAGE_BACKEND:-local}
+      PHOTO_STORAGE_DIRECTORY: /var/lib/alervi/fichas
+      PHOTO_STORAGE_PUBLIC_BASE_URL: ${PHOTO_STORAGE_PUBLIC_BASE_URL:-http://localhost:8000}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      datos-dev:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    volumes:
+      - ./packages/backend-api/app:/code/app:ro
+      - fotos:/var/lib/alervi/fichas
+    restart: unless-stopped
+
+  # ---- Frontend Web Municipal (Next.js) ----
+  web:
+    build:
+      context: ./apps/web-municipal
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_MODE: ${NEXT_PUBLIC_API_MODE:-api}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_CARTO_BASEMAP_KEY: ${NEXT_PUBLIC_CARTO_BASEMAP_KEY:-}
+    container_name: alervi-web
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/mapa').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    driver: local
+  fotos:
+    driver: local
