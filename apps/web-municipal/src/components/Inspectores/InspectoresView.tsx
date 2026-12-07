@@ -4,11 +4,13 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } f
 import { routes } from "../../config/routes";
 import { useCachedQuery } from "../../hooks/useCachedQuery";
 import { useSession, useSessionFlow } from "../../hooks/useSession";
+import { refreshInspectorHistory } from "../../services/inspections";
 import { inspectorPageKey, listInspectors, refreshInspectorDirectory, type InspectorAccount } from "../../services/usuarios";
 import type { RealSession } from "../../types/session";
 import { QueryState } from "../UI/QueryState";
 import { AltaInspector } from "./AltaInspector";
 import { BajaInspector } from "./BajaInspector";
+import { FichasInspector } from "./FichasInspector";
 import styles from "./inspectores.module.css";
 
 const PAGE_SIZE = 20;
@@ -34,13 +36,18 @@ function AccountStatus({ account }: { account: InspectorAccount }) {
   </div>;
 }
 
-function DirectoryPage({ tab, query, offset, onPage, onDeactivate }: {
+function DirectoryPage({ tab, query, offset, session, selectedInspector, onView, onRefresh, onPage, onDeactivate }: {
   tab: Tab;
   query: ReturnType<typeof useInspectorPage>;
   offset: number;
+  session: RealSession;
+  selectedInspector: number | null;
+  onView: (idInspector: number) => void;
+  onRefresh: () => void;
   onPage: (offset: number) => void;
   onDeactivate: (account: InspectorAccount, trigger: HTMLButtonElement) => void;
 }) {
+  const id = useId();
   if (query.status === "loading") return <QueryState state="loading" title="Consultando inspectores" description="Obteniendo la página y el total del servicio." />;
   if (query.status === "error") {
     const forbidden = query.error.status === 403;
@@ -57,15 +64,31 @@ function DirectoryPage({ tab, query, offset, onPage, onDeactivate }: {
         description={offset ? "Vuelve a una página anterior para consultar el directorio actualizado." :
           tab === "active" ? "Las cuentas habilitadas aparecerán aquí." : "Aquí aparecerán las cuentas cuyo acceso se haya revocado."} />
     ) : (
-      <ul role="list" aria-label="Cuentas de inspector">
-        {usuarios.map((account) => (
-          <li className={styles.account} key={account.id_usuario}>
-            <div><h3 className={styles.email} translate="no">{account.correo}</h3><p>Cuenta #{account.id_usuario}</p></div>
-            <AccountStatus account={account} />
-            {account.activo && <button type="button" className={`button-secondary ${styles.remove}`}
-              aria-label={`Eliminar cuenta de ${account.correo}`} onClick={(event) => onDeactivate(account, event.currentTarget)}>Eliminar cuenta</button>}
-          </li>
-        ))}
+      <ul className={styles.accountList} role="list" aria-label="Cuentas de inspector">
+        {usuarios.map((account) => {
+          const expanded = selectedInspector === account.id_usuario;
+          const historyId = `${id}-history-${account.id_usuario}`;
+          return <li key={account.id_usuario}>
+            <div className={styles.account}>
+              <div>
+                <h3 className={styles.email} translate="no">{account.correo}</h3>
+                <p>Cuenta #{account.id_usuario}</p>
+                <p>Fichas registradas: <strong>{countFormat.format(account.total_fichas)}</strong></p>
+              </div>
+              <AccountStatus account={account} />
+              <div className={styles.accountActions}>
+                <button type="button" className="button-secondary" aria-expanded={expanded} aria-controls={historyId}
+                  aria-label={`${expanded ? "Ocultar fichas" : "Ver fichas"} de ${account.correo}`}
+                  onClick={() => onView(account.id_usuario)}>{expanded ? "Ocultar fichas" : "Ver fichas"}</button>
+                {account.activo && <button type="button" className={`button-secondary ${styles.remove}`}
+                  aria-label={`Eliminar cuenta de ${account.correo}`} onClick={(event) => onDeactivate(account, event.currentTarget)}>Eliminar cuenta</button>}
+              </div>
+            </div>
+            <div id={historyId} hidden={!expanded}>
+              {expanded && <FichasInspector account={account} session={session} onRefresh={onRefresh} />}
+            </div>
+          </li>;
+        })}
       </ul>
     )}
     {(total > 0 || offset > 0) && <div className={styles.pagination}>
@@ -88,6 +111,7 @@ function InspectorDirectory({ session }: { session: RealSession }) {
   const [tab, setTab] = useState<Tab>("active");
   const [offsets, setOffsets] = useState({ active: 0, inactive: 0 });
   const [notice, setNotice] = useState("");
+  const [selectedInspector, setSelectedInspector] = useState<number | null>(null);
   const [target, setTarget] = useState<InspectorAccount | null>(null);
   const tabButtons = useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
   const removalTrigger = useRef<HTMLButtonElement | null>(null);
@@ -95,14 +119,32 @@ function InspectorDirectory({ session }: { session: RealSession }) {
   const inactive = useInspectorPage(session, false, offsets.inactive);
   const pages = { active, inactive };
 
+  const refreshQueries = useCallback(() => {
+    refreshInspectorDirectory(session);
+    refreshInspectorHistory(session);
+  }, [session]);
+
   useEffect(() => {
     // C17c publica una verificación nueva tras recuperar el foco, además de al entrar a la ruta.
-    if (verification.status === "verified" && verification.pathname === routes.inspectors) refreshInspectorDirectory(session);
-  }, [session, verification]);
+    if (verification.status === "verified" && verification.pathname === routes.inspectors) refreshQueries();
+  }, [refreshQueries, verification]);
 
   function refresh(message?: string) {
     if (message) setNotice(message);
-    refreshInspectorDirectory(session);
+    refreshQueries();
+  }
+
+  function selectTab(nextTab: Tab) {
+    if (nextTab !== tab) setSelectedInspector(null);
+    setTab(nextTab);
+  }
+
+  function toggleHistory(idInspector: number) {
+    if (idInspector === selectedInspector) setSelectedInspector(null);
+    else {
+      refreshInspectorHistory(session, idInspector);
+      setSelectedInspector(idInspector);
+    }
   }
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>) {
@@ -114,7 +156,7 @@ function InspectorDirectory({ session }: { session: RealSession }) {
       default: return;
     }
     event.preventDefault();
-    setTab(nextTab);
+    selectTab(nextTab);
     tabButtons.current[nextTab]?.focus();
   }
 
@@ -133,7 +175,7 @@ function InspectorDirectory({ session }: { session: RealSession }) {
       <div>
         <p className="eyebrow">Configuración municipal · Concepción</p>
         <h1>Inspectores</h1>
-        <p className="summary-heading__description">Da de alta a inspectores y administra su acceso al espacio municipal.</p>
+        <p className="summary-heading__description">Administra el acceso de los inspectores y consulta las fichas registradas por cada uno.</p>
       </div>
       <AltaInspector session={session} onDirectoryChange={refresh} />
     </div>
@@ -144,7 +186,7 @@ function InspectorDirectory({ session }: { session: RealSession }) {
           {TABS.map(({ id: key, label }) => <button key={key} ref={(element) => { if (element) tabButtons.current[key] = element; }}
             type="button" role="tab" id={`${id}-tab-${key}`} aria-controls={`${id}-panel-${key}`} aria-selected={key === tab}
             aria-label={`${label}: ${pages[key].data ? countLabel(pages[key].data.total) : "total no disponible"}`}
-            tabIndex={key === tab ? 0 : -1} onClick={() => setTab(key)} onKeyDown={moveTab}>
+            tabIndex={key === tab ? 0 : -1} onClick={() => selectTab(key)} onKeyDown={moveTab}>
             {label}<span className={styles.total}>{pages[key].data ? countFormat.format(pages[key].data.total) : "—"}</span>
           </button>)}
         </div>
@@ -152,9 +194,12 @@ function InspectorDirectory({ session }: { session: RealSession }) {
       </div>
       {TABS.map(({ id: key }) => <div key={key} id={`${id}-panel-${key}`} aria-labelledby={`${id}-tab-${key}`}
         role="tabpanel" tabIndex={0} hidden={key !== tab}>
+        <h2 className="sr-only">{key === "active" ? "Inspectores activos" : "Inspectores dados de baja"}</h2>
         {key === tab && <DirectoryPage tab={tab} query={pages[key]} offset={offsets[key]}
+          session={session} selectedInspector={selectedInspector} onView={toggleHistory} onRefresh={refreshQueries}
           onPage={(offset) => {
             document.getElementById(`${id}-panel-${key}`)?.focus();
+            setSelectedInspector(null);
             setOffsets((previous) => ({ ...previous, [key]: offset }));
           }}
           onDeactivate={(account, trigger) => { removalTrigger.current = trigger; setTarget(account); }} />}
@@ -162,6 +207,7 @@ function InspectorDirectory({ session }: { session: RealSession }) {
     </div>
     {target && <BajaInspector account={target} session={session} onDismiss={() => closeRemoval()} onInactive={() => {
       closeRemoval(true);
+      if (selectedInspector === target.id_usuario) setSelectedInspector(null);
       if (offsets.active > 0 && active.data?.usuarios.length === 1) setOffsets((previous) => ({ ...previous, active: previous.active - PAGE_SIZE }));
       refresh(`Cuenta dada de baja: ${target.correo}. Puedes consultarla en «Dados de baja».`);
     }} />}

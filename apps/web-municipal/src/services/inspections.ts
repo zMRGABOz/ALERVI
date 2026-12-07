@@ -5,9 +5,11 @@ import type {
   FotografiaFicha,
   NuevaFichaPayload,
 } from "../components/FichaTerreno/types";
+import type { operations } from "../types/api.generated";
+import type { Session } from "../types/session";
 import { ApiError, apiRequest, type AuthenticatedRequestOptions } from "./api";
 import { transport } from "./transport";
-import { invalidateInspectionQueries, queryKey, readCachedQuery } from "./query-cache";
+import { invalidateInspectionQueries, invalidateQueryGroup, queryKey, readCachedQuery } from "./query-cache";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -98,6 +100,98 @@ export function getFichasPunto(
       timeoutMs: options.timeoutMs,
     },
   ));
+}
+
+type InspectionFilters = NonNullable<operations["listFichasInspeccion"]["parameters"]["query"]>;
+export type InspectorHistoryQuery = Required<Pick<InspectionFilters, "id_inspector" | "limit" | "offset">>;
+export type InspectorFicha = Pick<FichaInspeccion,
+  "id_ficha" | "id_punto" | "id_inspector" | "nombre_interseccion" | "fecha_visita">;
+type InspectorHistoryPage = { total: number; fichas: InspectorFicha[] };
+type InspectorPhoto = Pick<FotografiaFicha, "id_foto"> & { url: string | null };
+type InspectorFichaDetail = InspectorFicha & {
+  notas: string | null;
+  factores_riesgo: Pick<FichaInspeccion["factores_riesgo"][number], "id_factor" | "nombre">[];
+  fotografias: InspectorPhoto[];
+};
+
+const INSPECTOR_HISTORY = "inspector-history";
+
+export function inspectorHistoryKey({ id_inspector, limit, offset }: InspectorHistoryQuery) {
+  return queryKey(INSPECTOR_HISTORY, { limit, offset }, id_inspector);
+}
+
+export function inspectorFichaKey(idInspector: number, idFicha: number) {
+  return queryKey(INSPECTOR_HISTORY, { idFicha }, idInspector);
+}
+
+export function refreshInspectorHistory(session: Session, idInspector?: number) {
+  invalidateQueryGroup(INSPECTOR_HISTORY, session, idInspector);
+}
+
+function invalidInspectorHistory(): never {
+  throw new ApiError("El servicio devolvió datos que no coinciden con la consulta de fichas.", {
+    status: 200, code: "HISTORIAL_INSPECTOR_INVALIDO",
+  });
+}
+
+function inspectorFicha(value: unknown, idInspector: number): InspectorFicha {
+  if (!isRecord(value)) return invalidInspectorHistory();
+  const { id_ficha, id_punto, id_inspector, nombre_interseccion, fecha_visita } = value;
+  if (!isId(id_ficha) || !isId(id_punto) || id_inspector !== idInspector ||
+      typeof fecha_visita !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(fecha_visita) || !Number.isFinite(Date.parse(fecha_visita))) {
+    return invalidInspectorHistory();
+  }
+  return { id_ficha, id_punto, id_inspector: idInspector, fecha_visita,
+    nombre_interseccion: typeof nombre_interseccion === "string" ? nombre_interseccion.trim() : undefined };
+}
+
+export function listInspectorFichas(query: InspectorHistoryQuery, options: AuthenticatedRequestOptions): Promise<InspectorHistoryPage> {
+  return readCachedQuery(inspectorHistoryKey(query), options, async (signal) => {
+    const value = await apiRequest<unknown>("/api/v1/inspections", { ...options, auth: "required", signal, query });
+    if (!isRecord(value) || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < 0 ||
+        !Array.isArray(value.fichas) || value.fichas.length > Math.min(query.limit, Math.max(0, value.total - query.offset))) {
+      return invalidInspectorHistory();
+    }
+    // El listado conserva solo los campos de la página; las notas y la evidencia se leen por ID.
+    const fichas = value.fichas.map((ficha: unknown) => inspectorFicha(ficha, query.id_inspector));
+    if (new Set(fichas.map((ficha) => ficha.id_ficha)).size !== fichas.length) return invalidInspectorHistory();
+    return { total: value.total, fichas };
+  });
+}
+
+function photoHref(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getInspectorFicha(idInspector: number, idFicha: number, options: AuthenticatedRequestOptions): Promise<InspectorFichaDetail> {
+  return readCachedQuery(inspectorFichaKey(idInspector, idFicha), options, async (signal) => {
+    const value = await apiRequest<unknown>(`/api/v1/inspections/${idFicha}`, { ...options, auth: "required", signal });
+    if (!isRecord(value)) return invalidInspectorHistory();
+    const summary = inspectorFicha(value, idInspector);
+    const { notas, factores_riesgo, fotografias } = value;
+    if (summary.id_ficha !== idFicha || (notas != null && typeof notas !== "string") ||
+        !Array.isArray(factores_riesgo) || !Array.isArray(fotografias)) return invalidInspectorHistory();
+    return {
+      ...summary,
+      notas: notas ?? null,
+      factores_riesgo: factores_riesgo.map((factor: unknown) => {
+        if (!isRecord(factor) || !isId(factor.id_factor) || typeof factor.nombre !== "string" || !factor.nombre.trim()) {
+          return invalidInspectorHistory();
+        }
+        return { id_factor: factor.id_factor, nombre: factor.nombre };
+      }),
+      fotografias: fotografias.map((photo: unknown) => {
+        if (!isRecord(photo) || !isId(photo.id_foto) || photo.id_ficha !== idFicha) return invalidInspectorHistory();
+        return { id_foto: photo.id_foto, url: photoHref(photo.url) };
+      }),
+    };
+  });
 }
 
 export async function createFicha(

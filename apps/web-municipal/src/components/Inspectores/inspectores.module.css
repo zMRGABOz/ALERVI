@@ -13,7 +13,8 @@
 .pagination p { color: var(--color-text-muted); font-size: 0.875rem; }
 
 .tabs,
-.actions {
+.actions,
+.accountActions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -51,7 +52,7 @@
   padding: 16px clamp(12px, 3vw, 24px);
 }
 
-.account + .account { border-top: 1px solid var(--color-border); }
+.accountList > li + li { border-top: 1px solid var(--color-border); }
 .account p { color: var(--color-text-muted); font-size: 0.8125rem; }
 .email { color: var(--color-heading); font-weight: 650; overflow-wrap: anywhere; }
 
@@ -73,7 +74,7 @@
 .statusBadge[data-tone="changed"] { color: var(--color-success); background: var(--color-success-bg); }
 .statusBadge[data-tone="pending"] { color: var(--color-info); background: var(--color-info-bg); }
 .mask { font-family: monospace; color: var(--color-text-muted); }
-.remove { justify-self: start; color: var(--color-risk-critical); }
+.remove { color: var(--color-risk-critical); }
 .danger { background: var(--color-risk-critical); border-color: var(--color-risk-critical); }
 .danger:hover { background: var(--color-risk-critical); text-decoration: underline; }
 
@@ -125,7 +126,88 @@
   font-size: 0.875rem;
 }
 
+.history {
+  margin: 0 clamp(12px, 3vw, 24px) 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  overflow-wrap: anywhere;
+}
+
+.historyHeader,
+.historyControls,
+.fichaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px clamp(12px, 3vw, 20px);
+}
+
+.historyHeader { border-bottom: 1px solid var(--color-border); }
+.historyHeader h4 { scroll-margin-top: 5rem; }
+.history :is(h4, h5, h6) { color: var(--color-heading); font-weight: 650; }
+.historyControls, .fichaRow p, .historyMessage { color: var(--color-text-muted); font-size: 0.875rem; }
+.historyControls strong { color: var(--color-heading); font-variant-numeric: tabular-nums; }
+
+.historyLimit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.historyLimit select {
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-control-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-heading);
+}
+
+.fichaList { background: var(--color-surface); }
+.fichaList > li { border-top: 1px solid var(--color-border); }
+.fichaList > li:last-child { border-radius: 0 0 8px 8px; }
+
+.historyMessage,
+.historyError,
+.fichaDetail { padding: 12px clamp(12px, 3vw, 20px); }
+
+.historyError {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  background: var(--color-risk-critical-bg);
+  color: var(--color-risk-critical);
+  font-size: 0.875rem;
+}
+
+.fichaDetail {
+  display: grid;
+  gap: 16px;
+  margin: 0 12px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.fichaDetail h6 { margin-bottom: 4px; }
+.fichaMeta { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.fichaMeta dt { color: var(--color-text-muted); }
+.fichaMeta dd { font-weight: 600; }
+.note { white-space: pre-wrap; }
+.factors, .photoLinks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.factors li { border-radius: 6px; padding: 4px 8px; background: var(--color-info-bg); color: var(--color-info); }
+
+.accountActions button,
+.history :is(button, a, select) { touch-action: manipulation; }
+.accountActions button:hover,
+.history :is(button:not(:disabled), a):hover { background: var(--color-selected-bg); }
+
 @media (min-width: 48rem) {
-  .account { grid-template-columns: minmax(0, 1.5fr) minmax(10rem, 1fr) auto; gap: 16px; }
-  .remove { justify-self: end; }
+  .account { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto; gap: 16px; }
+  .accountActions { justify-content: end; }
 }
