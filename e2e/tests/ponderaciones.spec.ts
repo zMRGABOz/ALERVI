@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Calibración de ponderaciones (RF-4, RB-5, RB-8)", () => {
+  test.skip(
+    process.env.NEXT_PUBLIC_API_MODE === "api",
+    "Solo se ejecuta en modo mock sin backend real.",
+  );
+
   test("valida suma 100 % y guarda nueva calibración como Administrador", async ({ page }) => {
     await page.goto("/resumen");
 
