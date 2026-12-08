@@ -8,12 +8,14 @@ import cl.alervi.data.repository.AlertasRepository
 import cl.alervi.data.repository.PuntosRepository
 import cl.alervi.data.repository.remote.RemoteAlertasRepository
 import cl.alervi.data.repository.remote.RemotePuntosRepository
+import cl.alervi.domain.model.AlertCheckConstants
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -21,14 +23,24 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ClienteAlertas
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class ClienteCatalogo
+
 /**
- * Flavor `local`: red contra http://10.0.2.2:8000 (contenedor FastAPI del
- * repo, `docker compose up`; RNF-P-1). Cleartext SOLO hacia 10.0.2.2/localhost
- * y solo en debug (network_security_config, RNF-S-3).
+ * Flavor `local`: red contra `BuildConfig.BASE_URL` (por defecto `http://10.0.2.2:8000/`
+ * en Docker local o Render en compilaciones con `local.properties`).
  *
- * Timeouts: 3 s de tope por llamada (R-8 para `POST /api/v1/alerts`;
- * RNF-R-1 exige p95 ≤ 1 s, con lo que 3 s es cota de falla razonable).
- * SIN interceptor de logging: RNF-S-8 prohíbe coordenadas en Logcat.
+ * Clientes separados por responsabilidad:
+ * - `@ClienteAlertas` (`AlertasApi`): timeout estricto de 3 s (`R-8` para `POST /api/v1/alerts`).
+ * - `@ClienteCatalogo` (`PublicoApi`, `HealthApi`): timeouts tolerantes a *cold start*
+ *   y descarga del catálogo público (~1,1 MB GeoJSON).
+ *
+ * SIN interceptor de logging: `RNF-S-8` prohíbe coordenadas en Logcat.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -36,39 +48,77 @@ object ModuloRedLocal {
 
     @Provides
     @Singleton
-    fun proveerOkHttp(): OkHttpClient =
+    @ClienteAlertas
+    fun proveerOkHttpAlertas(): OkHttpClient =
         OkHttpClient
             .Builder()
-            .connectTimeout(3, TimeUnit.SECONDS)
-            .readTimeout(3, TimeUnit.SECONDS)
-            .writeTimeout(3, TimeUnit.SECONDS)
-            .callTimeout(3, TimeUnit.SECONDS) // R-8: fallback local a los 3 s
+            .connectTimeout(AlertCheckConstants.TIMEOUT_ALERTAS_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(AlertCheckConstants.TIMEOUT_ALERTAS_MS, TimeUnit.MILLISECONDS)
+            .writeTimeout(AlertCheckConstants.TIMEOUT_ALERTAS_MS, TimeUnit.MILLISECONDS)
+            .callTimeout(AlertCheckConstants.TIMEOUT_ALERTAS_MS, TimeUnit.MILLISECONDS) // R-8: fallback local a los 3 s
             .build()
 
     @Provides
     @Singleton
-    fun proveerRetrofit(
+    @ClienteCatalogo
+    fun proveerOkHttpCatalogo(): OkHttpClient =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(TIMEOUT_CATALOGO_CONEXION_S, TimeUnit.SECONDS)
+            .readTimeout(TIMEOUT_CATALOGO_LECTURA_S, TimeUnit.SECONDS)
+            .writeTimeout(TIMEOUT_CATALOGO_ESCRITURA_S, TimeUnit.SECONDS)
+            .callTimeout(TIMEOUT_CATALOGO_LLAMADA_S, TimeUnit.SECONDS)
+            .build()
+
+    @Provides
+    @Singleton
+    @ClienteAlertas
+    fun proveerRetrofitAlertas(
+        @ClienteAlertas client: OkHttpClient,
+        json: Json,
+    ): Retrofit = construirRetrofit(client, json)
+
+    @Provides
+    @Singleton
+    @ClienteCatalogo
+    fun proveerRetrofitCatalogo(
+        @ClienteCatalogo client: OkHttpClient,
+        json: Json,
+    ): Retrofit = construirRetrofit(client, json)
+
+    @Provides
+    @Singleton
+    fun proveerPublicoApi(
+        @ClienteCatalogo retrofit: Retrofit,
+    ): PublicoApi = retrofit.create(PublicoApi::class.java)
+
+    @Provides
+    @Singleton
+    fun proveerAlertasApi(
+        @ClienteAlertas retrofit: Retrofit,
+    ): AlertasApi = retrofit.create(AlertasApi::class.java)
+
+    @Provides
+    @Singleton
+    fun proveerHealthApi(
+        @ClienteCatalogo retrofit: Retrofit,
+    ): HealthApi = retrofit.create(HealthApi::class.java)
+
+    private fun construirRetrofit(
         client: OkHttpClient,
         json: Json,
     ): Retrofit =
         Retrofit
             .Builder()
-            .baseUrl(BuildConfig.BASE_URL) // http://10.0.2.2:8000/ (flavor local)
+            .baseUrl(BuildConfig.BASE_URL)
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
 
-    @Provides
-    @Singleton
-    fun proveerPublicoApi(retrofit: Retrofit): PublicoApi = retrofit.create(PublicoApi::class.java)
-
-    @Provides
-    @Singleton
-    fun proveerAlertasApi(retrofit: Retrofit): AlertasApi = retrofit.create(AlertasApi::class.java)
-
-    @Provides
-    @Singleton
-    fun proveerHealthApi(retrofit: Retrofit): HealthApi = retrofit.create(HealthApi::class.java)
+    private const val TIMEOUT_CATALOGO_CONEXION_S = 15L
+    private const val TIMEOUT_CATALOGO_LECTURA_S = 20L
+    private const val TIMEOUT_CATALOGO_ESCRITURA_S = 15L
+    private const val TIMEOUT_CATALOGO_LLAMADA_S = 25L
 }
 
 @Module

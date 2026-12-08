@@ -55,6 +55,7 @@ class MockPuntosRepositoryTest {
             repo.obtenerPuntos(comuna = "Concepción").getOrThrow()
 
             assertEquals(1, lecturas)
+            assertTrue(repo.obtenerPuntosLocales("Concepción").isEmpty())
         }
 
     @Test
