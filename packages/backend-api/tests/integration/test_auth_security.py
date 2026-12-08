@@ -577,7 +577,12 @@ def test_rnf_s4_auditoria_acciones_criticas_usuarios_y_factores(
     )
     assert res_f_patch.status_code == 200
 
-    for accion in ("usuario_crear", "usuario_editar", "factor_crear", "factor_editar"):
+    for accion in (
+        "usuario_crear",
+        "usuario_desactivar",
+        "factor_crear",
+        "factor_editar",
+    ):
         res_aud = client.get(
             f"/api/v1/auditoria?accion={accion}", headers=admin_auth_headers
         )
