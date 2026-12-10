@@ -37,6 +37,8 @@ class MockPuntosRepository
                 }
             }
 
+        override suspend fun obtenerPuntosLocales(comuna: String?): List<PuntoCritico> = emptyList()
+
         override suspend fun obtenerPuntos(
             comuna: String?,
             bbox: String?,

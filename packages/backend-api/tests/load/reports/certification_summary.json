@@ -1,9 +1,9 @@
 {
-  "timestamp": "2026-11-25T18:41:49Z",
+  "timestamp": "2026-12-08T01:23:21Z",
   "host": "http://127.0.0.1:8000",
-  "total_requests": 2916,
-  "total_rps": 74.64075554426186,
-  "total_p95": 430.0,
+  "total_requests": 3148,
+  "total_rps": 80.70698420628513,
+  "total_p95": 450.0,
   "total_fails": 0,
   "criteria": {
     "throughput_ge_50": true,
@@ -15,24 +15,24 @@
   "endpoints": [
     {
       "name": "/alerts [evaluacion PostGIS cinematica]",
-      "requests": 1490,
+      "requests": 1594,
       "failures": 0,
-      "rps": 38.13948071363175,
-      "p50": 270.0,
-      "p90": 370.0,
-      "p95": 410.0,
-      "p99": 500.0,
+      "rps": 40.86624295578733,
+      "p50": 6.0,
+      "p90": 160.0,
+      "p95": 210.0,
+      "p99": 280.0,
       "passed": true
     },
     {
       "name": "/ranking [calculo on-the-fly >2000 puntos]",
-      "requests": 1426,
+      "requests": 1554,
       "failures": 0,
-      "rps": 36.501274830630116,
-      "p50": 310.0,
-      "p90": 410.0,
-      "p95": 450.0,
-      "p99": 520.0,
+      "rps": 39.84074125049781,
+      "p50": 380.0,
+      "p90": 450.0,
+      "p95": 470.0,
+      "p99": 530.0,
       "passed": true
     }
   ]

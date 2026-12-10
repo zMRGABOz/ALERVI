@@ -203,6 +203,9 @@ private fun ContenidoApp(
                     composable(Rutas.MAPA) {
                         val mapaVm: MapaViewModel = hiltViewModel()
                         val estadoMapa by mapaVm.estado.collectAsStateWithLifecycle()
+                        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+                            mapaVm.resincronizarSiEsNecesario(forzar = false)
+                        }
                         MapaScreen(
                             estado = estadoMapa,
                             monitoreo = monitoreo,
@@ -210,6 +213,7 @@ private fun ContenidoApp(
                                 navegador.navigate(Rutas.detalle(idPunto))
                             },
                             onReintentar = { mapaVm.cargar() },
+                            onReintentarSincronizacion = { mapaVm.resincronizarSiEsNecesario(forzar = true) },
                             onFiltrarNivel = { nivel -> mapaVm.seleccionarFiltroNivel(nivel) },
                             // TC-27: el punto azul y el botón "Mi ubicación"
                             // solo existen con permiso vigente.

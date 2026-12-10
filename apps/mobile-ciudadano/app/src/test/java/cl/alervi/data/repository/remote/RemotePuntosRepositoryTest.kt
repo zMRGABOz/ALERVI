@@ -95,22 +95,63 @@ class RemotePuntosRepositoryTest {
         }
 
     @Test
-    fun `detalle 404 usa el respaldo desde la lista y marca RESPALDO_LISTA`() =
+    fun `obtenerPuntosLocales lee cache filtrando por comuna sin emitir peticion HTTP`() =
         runTest {
-            // Primero la lista (alimenta la caché), luego el 404 del detalle.
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(geojsonUnPunto))
-            server.enqueue(
-                MockResponse()
-                    .setResponseCode(404)
-                    .setHeader("Content-Type", "application/json")
-                    .setBody("""{"codigo":"PUNTO_NO_ENCONTRADO","mensaje":"El punto crítico con ID 42 no existe en el sistema."}"""),
-            )
+            val repositorio = repo()
+            repositorio.obtenerPuntos()
+
+            val localesConcepcion = repositorio.obtenerPuntosLocales("concepción")
+            val localesTalcahuano = repositorio.obtenerPuntosLocales("Talcahuano")
+            val localesTodos = repositorio.obtenerPuntosLocales(null)
+
+            assertEquals(1, localesConcepcion.size)
+            assertTrue(localesTalcahuano.isEmpty())
+            assertEquals(1, localesTodos.size)
+            assertEquals(1, server.requestCount)
+        }
+
+    @Test
+    fun `obtenerDetalle resuelve desde cache sin emitir peticion HTTP cuando el punto existe en catalogo`() =
+        runTest {
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(geojsonUnPunto))
             val repositorio = repo()
             repositorio.obtenerPuntos() // caché lista
+
             val detalle = repositorio.obtenerDetalle(101)
+
             assertTrue(detalle.isSuccess)
             assertEquals(OrigenDetalle.RESPALDO_LISTA, detalle.getOrThrow().origen)
             assertEquals(101, detalle.getOrThrow().idPunto)
+            assertEquals(1, server.requestCount)
+        }
+
+    @Test
+    fun `obtenerDetalle consulta api detalle solo cuando el punto no esta en cache`() =
+        runTest {
+            server.enqueue(
+                MockResponse()
+                    .setHeader("Content-Type", "application/json")
+                    .setBody(
+                        """
+                        {"id_punto":999,"nombre_interseccion":"Cruce Nuevo","comuna":"Concepción",
+                         "latitud":-36.82,"longitud":-73.05,"nivel_riesgo":"CRITICO",
+                         "indice_prioridad":91.0,"total_siniestros":40,"total_fallecidos":2,
+                         "total_graves":6,"tendencia":"AL_ALZA","periodo_datos":"2020-2025",
+                         "colegio_cercano_m":85,"paradero_cercano_m":40,
+                         "explicacion_ciudadana":"Puntaje alto",
+                         "advertencia_legal":"Índice relativo municipal."}
+                        """.trimIndent(),
+                    ),
+            )
+            val repositorio = repo()
+
+            val detalle = repositorio.obtenerDetalle(999)
+
+            assertTrue(detalle.isSuccess)
+            assertEquals(999, detalle.getOrThrow().idPunto)
+            assertEquals(OrigenDetalle.API, detalle.getOrThrow().origen)
+            assertEquals("/api/v1/publico/riesgo/999", server.takeRequest().path)
         }
 
     @Test

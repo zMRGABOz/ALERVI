@@ -25,6 +25,12 @@ interface PuntosRepository {
     ): Result<List<PuntoCritico>>
 
     /**
+     * Carga inmediata del catálogo local (caché en memoria/disco o semilla
+     * embebida) sin ejecutar peticiones HTTP, para renderizado inicial en 0 ms.
+     */
+    suspend fun obtenerPuntosLocales(comuna: String? = null): List<PuntoCritico> = emptyList()
+
+    /**
      * Indica si la última carga de puntos proviene del catálogo local
      * (caché o semilla offline) debido a una falla o ausencia de red.
      */
@@ -32,10 +38,9 @@ interface PuntosRepository {
         get() = false
 
     /**
-     * Detalle público extendido de un punto. En `local`, si el endpoint de
-     * detalle responde 404 (stub ausente en `develop`), devuelve el respaldo
-     * construido desde las `properties` de la lista con
-     * [DetallePuntoCritico.origen] = RESPALDO_LISTA (informado al usuario).
+     * Detalle público extendido de un punto. En `local`, resuelve primero desde
+     * la caché/catálogo sincronizado (`RESPALDO_LISTA`, 0 ms) y solo consulta
+     * `GET /api/v1/publico/riesgo/{id_punto}` si el punto no está en caché.
      */
     suspend fun obtenerDetalle(idPunto: Int): Result<DetallePuntoCritico>
 }
