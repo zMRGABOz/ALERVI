@@ -990,6 +990,29 @@ paths:
   # ==========================================================================
   # FICHAS DE INSPECCIÓN TÉCNICA (RF-5, RF-6, RF-7, RB-9 a RB-12, RNF-S-7)
   # ==========================================================================
+  /api/v1/inspections/resumen:
+    get:
+      tags:
+        - Fichas de Inspección
+      summary: Consultar el total de inspecciones registradas
+      description: Retorna el total global de fichas y el resumen por punto. Disponible para Inspector y Administrador.
+      operationId: getResumenInspecciones
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Resumen obtenido correctamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResumenInspeccionesResponse'
+        '401':
+          description: No autenticado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/inspections:
     get:
       tags:
@@ -2620,6 +2643,30 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FichaInspeccionResponse'
+
+    PuntoInspeccionesResumen:
+      type: object
+      required: [id_punto, total_fichas_inspeccion]
+      properties:
+        id_punto:
+          type: integer
+          minimum: 1
+        total_fichas_inspeccion:
+          type: integer
+          minimum: 1
+
+    ResumenInspeccionesResponse:
+      type: object
+      required: [total_fichas_inspeccion]
+      properties:
+        total_fichas_inspeccion:
+          type: integer
+          minimum: 0
+          example: 12
+        puntos:
+          type: array
+          items:
+            $ref: '#/components/schemas/PuntoInspeccionesResumen'
 
     FotografiaResponse:
       type: object
