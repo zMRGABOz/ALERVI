@@ -44,8 +44,6 @@ seeds. Si el contenedor se levanta de nuevo en los logs dirá: `Datos de desarro
 
 ### Datos que quedan cargados
 
-### Datos que quedan cargados
-
 | Tabla | Contenido |
 |---|---|
 | `comuna` | 1 fila (Concepción, `08101`) con el límite administrativo de OpenStreetMap |
@@ -81,10 +79,11 @@ Permisos de `alervi_app`:
 
 | Tablas | Permisos |
 |---|---|
-| `comuna`, `punto_critico`, `registro`, `elemento_urbano` | Solo lectura |
-| `ficha_inspeccion`, `registra`, `fotografia` | Leer, insertar, modificar y borrar |
-| `usuario`, `factor_riesgo` | Leer, insertar y modificar (no borrar) |
-| `evento_auditoria` | Solo leer e insertar |
+| `comuna`, `elemento_urbano` | Solo lectura (`SELECT`) |
+| `punto_critico`, `registro` | Leer, insertar y modificar (`SELECT`, `INSERT`, `UPDATE`; migración `003` para ingesta por API, sin `DELETE`) |
+| `ficha_inspeccion`, `registra`, `fotografia` | Leer, insertar, modificar y borrar (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) |
+| `usuario`, `factor_riesgo` | Leer, insertar y modificar (`SELECT`, `INSERT`, `UPDATE`; sin `DELETE`) |
+| `evento_auditoria` | Solo leer e insertar (`SELECT`, `INSERT`; bitácora inmutable) |
 
 ### Cuentas de la aplicación (inician sesión en la web a través de la API)
 
@@ -147,8 +146,6 @@ docker compose up -d db datos-dev
 docker compose up -d --build db datos-dev
 ```
 
-## Cargador de siniestros (CONASET) a mano
-
 ## Cargadores a mano
 
 `datos-dev` ejecuta todo en este orden: **comuna → CONASET → OSM → seeds**. El orden
@@ -157,7 +154,7 @@ Cada cargador se puede repetir sin duplicar datos y acepta `--dry-run` (prueba s
 
 | Script | Qué hace |
 |---|---|
-| `ingest/descargar_conaset.py` | Descarga los puntos críticos de CONASET (Gran Concepción) a `data/conaset_real.geojson`. Solo se corre a mano y necesita `pip install requests` |
+| `ingest/descargar_conaset.py` | Descarga los puntos críticos de CONASET (Gran Concepción) a `data/puntos_conaset_oficial.geojson`. Solo se corre a mano y necesita `pip install requests` |
 | `ingest/cargar_comuna.py` | Carga el polígono de la comuna en la tabla `comuna` |
 | `ingest/cargar_conaset.py` | Valida cada fila, fusiona las de igual coordenada y año, y guarda en `punto_critico` y `registro`. Descarta los puntos fuera de la comuna |
 | `ingest/cargar_osm.py` | Guarda en `elemento_urbano` los colegios y paraderos que están dentro de la comuna o a 150 m o menos de su límite |
@@ -171,14 +168,14 @@ pip install -r packages/db/ingest/requirements.txt
 Ejemplo (la BD debe estar levantada):
 
 ```bash
-python packages/db/ingest/cargar_comuna.py packages/db/ingest/data/comuna_concepcion.geojson --dry-run
-python packages/db/ingest/cargar_conaset.py packages/db/ingest/data/conaset_real.geojson --dry-run
-python packages/db/ingest/cargar_osm.py packages/db/ingest/data/osm_bbox_concepcion.geojson --dry-run
+python packages/db/ingest/cargar_comuna.py packages/db/ingest/data/poligono_concepcion.geojson --dry-run
+python packages/db/ingest/cargar_conaset.py packages/db/ingest/data/puntos_conaset_oficial.geojson --dry-run
+python packages/db/ingest/cargar_osm.py packages/db/ingest/data/elementos_osm_concepcion.geojson --dry-run
 ```
 
 Los cargadores leen la conexión del `.env` (`POSTGRES_HOST`, `POSTGRES_PORT`,
 `POSTGRES_DB`, `POSTGRES_USER` y `POSTGRES_PASSWORD`) y usan `alervi_user`, porque
-`alervi_app` solo puede leer esas tablas.
+`alervi_app` no tiene permisos de escritura sobre `comuna` ni `elemento_urbano`.
 
 ## Fuentes de los datos
 

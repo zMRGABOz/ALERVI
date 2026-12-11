@@ -7,7 +7,7 @@
 
 ## Contexto y disparador
 
-Durante las pruebas de la aplicación ciudadana Android (`apps/mobile-android`) en escenarios de conducción simulada sobre Concepción se detectaron dos problemas de diseño:
+Durante las pruebas de la aplicación ciudadana Android (`apps/mobile-ciudadano`) en escenarios de conducción simulada sobre Concepción se detectaron dos problemas de diseño:
 
 1. **Conectividad y acoplamiento de red:** depender de llamadas remotas síncronas para cargar el catálogo de puntos y evaluar alertas bloqueaba la interfaz ante caídas de red o latencias móviles.
 2. **Falsas alertas en intersecciones y calles paralelas:** la evaluación puramente radial disparaba avisos por puntos críticos ubicados detrás del vehículo o en calzadas paralelas sin relación con la trayectoria real, afectando la seguridad y usabilidad del conductor.

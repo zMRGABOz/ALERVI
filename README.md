@@ -28,7 +28,7 @@ ALERVI es una plataforma geoespacial con doble proposito:
 2. **Modulo Ciudadano:** App Android que visualiza zonas de alto riesgo y genera
    alertas de proximidad para conductores.
 
-**Zona piloto:** San Pedro de la Paz / Gran Concepcion, Chile.
+**Zona piloto:** Comuna de Concepción (código 08101), Chile.
 
 ---
 
@@ -62,11 +62,11 @@ ALERVI es una plataforma geoespacial con doble proposito:
 |-----------|-----------|
 | Backend | Python 3.12 + FastAPI |
 | Base de Datos | PostgreSQL 16 + PostGIS 3.4 |
-| Frontend Web | Next.js 14 + TypeScript |
-| App Movil | Kotlin + Jetpack Compose |
-| Contenedores | Docker + Docker Compose |
-| CI/CD | GitHub Actions |
-| Tests E2E | Playwright |
+| Frontend Web | Next.js 16 + React 19 + TypeScript + MapLibre GL JS |
+| App Movil | Kotlin 2.0 + Jetpack Compose + MapLibre Native |
+| Contenedores | Docker + Docker Compose (4 servicios) |
+| CI/CD | GitHub Actions (4 workflows) |
+| Tests E2E | Playwright (Chromium, Firefox, WebKit) |
 
 ---
 
@@ -81,15 +81,15 @@ Asegurate de tener instalado lo siguiente antes de comenzar:
 - **Git** >= 2.30
 - **Docker Desktop** (o Docker Engine + Docker Compose Plugin) funcionando y corriendo.
 - **Python** >= 3.12 (Solo si deseas ejecutar el backend fuera de Docker)
-- **Node.js** >= 20 LTS (Para el frontend municipal)
+- **Node.js** >= 22 LTS (Para el frontend municipal fuera de Docker)
 - **Android Studio** + JDK 17 (Para compilar la App Kotlin)
 
 ### 2. Clonar e Inicializar
 
 ```bash
 # Clonar el repositorio
-git clone https://github.com/<org>/alervi.git
-cd alervi
+git clone https://github.com/zMRGABOz/ALERVI.git
+cd ALERVI
 
 # Configurar variables de entorno locales
 # (El archivo .env es ignorado por Git por seguridad)
@@ -98,32 +98,33 @@ cp .env.example .env
 
 ### 3. Levantar Infraestructura con Docker
 
-La base de datos (PostgreSQL + PostGIS) y el Backend (FastAPI) arrancan con un solo comando:
+Los 4 servicios (`db` con PostgreSQL 16 + PostGIS 3.4, `datos-dev` para carga inicial idempotente, `backend` con FastAPI y `web` con Next.js) arrancan con un solo comando:
 
 ```bash
-# Levantar servicios en segundo plano (daemon)
-docker compose up -d --build
+# Construir e iniciar todos los servicios esperando los healthchecks
+docker compose up -d --build --wait
 
-# Verificar que los contenedores esten corriendo (Status: Up / healthy)
-docker compose ps
+# Verificar estado de los contenedores (datos-dev termina en Exited 0; db, backend y web en healthy)
+docker compose ps -a
 ```
 
 ### 4. Verificar Servicios
 
-Una vez que los contenedores esten "Up", verifica que todo este sano:
+Una vez que los contenedores esten listos, verifica que todo este sano:
 
+- **Plataforma Web Municipal (Mapa Publico):** Abre en tu navegador [http://localhost:3000/mapa](http://localhost:3000/mapa)
 - **Documentacion API (Swagger):** Abre en tu navegador [http://localhost:8000/docs](http://localhost:8000/docs)
 - **Health Check API:** Ejecuta `curl -s http://localhost:8000/health` (Deberia retornar `{"status":"ok",...}`)
-- **Base de Datos:** Accesible en `localhost:5432` con las credenciales definidas en tu `.env`.
+- **Base de Datos:** Accesible en `localhost:5432` según `POSTGRES_PORT` definido en `.env` (`5433` como fallback si no existe `.env`; puerto `5432` dentro de Docker).
 
 #### Autenticación y Credenciales de Desarrollo
 La API implementa autenticación mediante **Bearer Token (JWT HS256)**:
-- `POST /api/v1/auth/login`: Valida correo y contraseña. Devuelve un access token Bearer.
+- `POST /api/v1/auth/login`: Valida correo y contraseña (y código MFA TOTP de 6 dígitos para el Administrador). Devuelve un access token Bearer.
 - **Cuentas de prueba (Seed):**
-  | Rol | Correo | Contraseña |
-  | :--- | :--- | :--- |
-  | Administrador | `admin@alervi.test` | `Dev-2026-ALERVI` |
-  | Inspector | `inspector@alervi.test` | `Dev-2026-ALERVI` |
+  | Rol | Correo | Contraseña | MFA (desarrollo) |
+  | :--- | :--- | :--- | :--- |
+  | Administrador | `admin@alervi.test` | `Dev-2026-ALERVI` | `482910` (`ADMIN_MFA_DEFAULT_CODE` en `.env.example`) |
+  | Inspector | `inspector@alervi.test` | `Dev-2026-ALERVI` | No requiere |
 - **Rutas protegidas (`Authorization: Bearer <token>`):**
   - **Requieren rol `administrador`:** `/api/v1/usuarios` (CRUD) y `/api/v1/auditoria`.
   - **Requieren usuario autenticado:** `/api/v1/inspections` (creación y actualización de fichas, subida de fotografías).
@@ -133,7 +134,36 @@ La API implementa autenticación mediante **Bearer Token (JWT HS256)**:
 - **Fichas de Inspección (`/api/v1/inspections`):** La `fecha_visita` debe ser una fecha no futura (`<= HOY`, formato `YYYY-MM-DD`, regla **RB-10**).
 - **Privacidad y Telemetría (`/api/v1/alerts`):** Jamás se persisten ni registran coordenadas GPS sin procesar en logs técnicos (**RNF-S-8**).
 
-### 5. Comandos Utiles de Operacion
+### 5. Acceso en la Nube (Vercel + Render + Supabase)
+
+La rama `main` despliega automáticamente el sistema en entornos cloud gratuitos:
+
+- **Plataforma Web Municipal (Vercel):** [https://alervi-web-municipal.vercel.app/](https://alervi-web-municipal.vercel.app/)
+- **Backend API (Render):** [https://alervi.onrender.com/health](https://alervi.onrender.com/health) (Swagger en `/docs`)
+- **Base de Datos y Storage:** PostgreSQL 16 + PostGIS 3.4 y bucket `fichas` en Supabase.
+
+> **Nota sobre arranque en frío:** En el plan gratuito de Render, si el servicio estuvo inactivo fuera de la franja monitoreada (`06:00–22:00` mediante `cron-job.org`), la primera solicitud puede demorar ~27 s mientras despierta el contenedor.
+
+### 6. Compilar e Instalar la App Móvil Android
+
+Requiere **JDK 17 completo** (`JAVA_HOME` con `javac`) y **Android SDK (API 35)**; compatible con Android 9.0 (API 28) o superior.
+
+```bash
+cd apps/mobile-ciudadano
+
+# 1. Compilar APK sin backend ni red (flavor mock, semilla local de 2.671 puntos)
+./gradlew :app:assembleMockDebug
+
+# 2. Compilar APK conectado al backend Docker local (http://10.0.2.2:8000)
+./gradlew :app:assembleLocalDebug
+
+# 3. Instalar vía ADB en emulador o teléfono conectado
+adb install -r app/build/outputs/apk/mock/debug/app-mock-debug.apk
+```
+
+También es posible copiar el archivo `.apk` generado (`app/build/outputs/apk/<flavor>/debug/`) al teléfono habilitando instalación desde orígenes desconocidos, o abrir `apps/mobile-ciudadano` en Android Studio. Para pruebas instrumentadas, cobertura JaCoCo y simulación de ruta GPS ver [apps/mobile-ciudadano/README.md](./apps/mobile-ciudadano/README.md).
+
+### 7. Comandos Utiles de Operacion
 
 ```bash
 # Ver logs del backend en tiempo real
@@ -146,7 +176,7 @@ docker compose down
 docker compose down -v
 ```
 
-### 6. Calidad de Codigo y Pruebas
+### 8. Calidad de Codigo y Pruebas
 
 #### Pre-commit hooks
 Antes de hacer commits, instala los hooks locales:
@@ -184,89 +214,73 @@ alervi/
 |
 |-- .github/
 |   |-- workflows/
-|   |   |-- ci-backend.yml            # Lint (Ruff) + Test (pytest) en cada PR
-|   |   |-- ci-web.yml                # Lint (ESLint) + Test (Jest) + Build
-|   |   |-- ci-mobile.yml             # Build Kotlin + Tests (JUnit)
-|   |   '-- e2e-tests.yml             # Playwright E2E (schedule / manual)
+|   |   |-- ci-backend.yml            # Lint (Ruff) + Test (pytest >= 80%) en cada PR
+|   |   |-- ci-web.yml                # Lint (ESLint) + tsc + Test (Jest >= 80%) + Build
+|   |   |-- ci-mobile.yml             # Build Kotlin + Lint + JUnit/JaCoCo + Emulador API 34
+|   |   '-- ci-e2e.yml                # Playwright E2E cross-browser (mock + stack real Docker)
 |   '-- PULL_REQUEST_TEMPLATE/
 |       '-- pull_request_template.md  # Plantilla obligatoria de PRs
 |
 |-- apps/
-|   |-- web-municipal/                # ---- Frontend Web (Next.js 14 + TS) ----
+|   |-- web-municipal/                # ---- Frontend Web (Next.js 16 + React 19 + TS) ----
 |   |   |-- src/
-|   |   |   |-- app/                  # App Router (Next.js)
-|   |   |   |-- components/
-|   |   |   |   |-- Map/              # Mapa Leaflet / Mapbox
-|   |   |   |   |-- Ranking/          # Tabla ranking Top N
-|   |   |   |   |-- FichaTerreno/     # Formulario de inspeccion
-|   |   |   |   '-- Filters/          # Filtros comuna / anio
+|   |   |   |-- app/                  # App Router (/mapa, /login, /primer-acceso, /resumen, /ranking, /terreno, /ponderaciones, /inspectores)
+|   |   |   |-- components/           # Map (MapLibre GL JS), Ranking, PointDetail, FichaTerreno, Inspectores, Weights, Auth, Filters, UI
+|   |   |   |-- config/               # Configuracion de entorno y mapa base CARTO
 |   |   |   |-- hooks/                # Custom hooks React
-|   |   |   |-- services/             # Llamadas a la API (fetch / axios)
-|   |   |   '-- types/                # Tipos TS importados del contrato
-|   |   |-- tests/                    # Jest + Playwright
-|   |   '-- public/                   # Assets estaticos
-|   |
-|   '-- mobile-ciudadano/            # ---- App Android (Kotlin + Compose) ----
-|       |-- app/src/
-|       |   |-- main/java/cl/alervi/
-|       |   |   |-- ui/
-|       |   |   |   |-- map/          # MapScreen (Google Maps / Mapbox)
-|       |   |   |   |-- alerts/       # AlertListScreen
-|       |   |   |   '-- detail/       # PointDetailScreen
-|       |   |   |-- data/
-|       |   |   |   |-- api/          # Retrofit service
-|       |   |   |   '-- repository/   # Repositorio de datos
-|       |   |   |-- domain/
-|       |   |   |   |-- model/        # Modelos de dominio
-|       |   |   |   '-- usecase/      # Casos de uso
-|       |   |   |-- location/         # GPS Service (FusedLocationProvider)
-|       |   |   '-- di/               # Inyeccion de dependencias (Hilt)
-|       |   |-- main/res/             # Recursos Android (layouts, values, drawables)
-|       |   |-- test/                 # Tests unitarios (JUnit)
-|       |   '-- androidTest/          # Tests instrumentados (Espresso)
-|       '-- gradle/                   # Config de Gradle
-|
-|-- packages/
-|   |-- backend-api/                  # ---- Backend (Python + FastAPI) ----
-|   |   |-- app/
-|   |   |   |-- main.py               # Entry point FastAPI y rutas protegidas
-|   |   |   |-- routers/              # Endpoints por dominio
-|   |   |   |-- models/               # Modelos SQLAlchemy + GeoAlchemy2
-|   |   |   |-- schemas/              # Schemas Pydantic (validacion y contratos)
-|   |   |   |-- services/             # Logica de negocio (scoring RB-7, CRUD, PostGIS)
-|   |   |   |-- core/                 # Config, pooler BD, seguridad (JWT HS256, RBAC)
-|   |   |   '-- utils/                # Helpers
-|   |   |-- tests/                    # pytest (cobertura >= 80%, unit + integracion)
-|   |   |-- alembic/                  # Migraciones de BD
+|   |   |   |-- services/             # Cliente API REST y adaptadores
+|   |   |   |-- types/                # Tipos TS generados desde OpenAPI 3.1
+|   |   |   '-- __tests__/            # Suites unitarias Jest (>= 80% lineas y ramas)
 |   |   '-- Dockerfile
 |   |
-|   |-- db/                           # ---- Base de Datos ----
-|   |   |-- migrations/               # Migraciones Alembic
-|   |   |-- seeds/                    # Datos CONASET preprocesados + OSM
-|   |   '-- init.sql                  # Schema inicial PostGIS
+|   '-- mobile-ciudadano/             # ---- App Android (Kotlin 2.0 + Compose + MapLibre Native) ----
+|       |-- app/src/
+|       |   |-- main/java/cl/alervi/
+|       |   |   |-- ui/               # Pantallas (Mapa, Alerta, Onboarding, Ajustes) y componentes Compose
+|       |   |   |-- data/             # Retrofit, cache local-first y repositorios
+|       |   |   |-- domain/           # Modelos, grilla UTM 18S (Kruger), corredor lateral y casos de uso
+|       |   |   |-- location/         # ForegroundService (FusedLocationProvider) y alertas sonoras
+|       |   |   '-- di/               # Inyeccion de dependencias (Hilt)
+|       |   |-- main/res/             # Recursos Android y cadenas legales
+|       |   |-- test/                 # Tests unitarios JUnit + benchmark local-first
+|       |   '-- androidTest/          # Tests instrumentados Compose/Hilt (API 34)
+|       |-- scripts/                  # Ruta GPX reproducible de Concepcion
+|       '-- gradle/                   # Catalogo de versiones (libs.versions.toml)
+|
+|-- packages/
+|   |-- backend-api/                  # ---- Backend (Python 3.12 + FastAPI) ----
+|   |   |-- app/
+|   |   |   |-- main.py               # Entry point FastAPI, rutas y middleware de observabilidad
+|   |   |   |-- models/               # Modelos SQLAlchemy 2.0 + GeoAlchemy2
+|   |   |   |-- schemas/              # Schemas Pydantic v2
+|   |   |   |-- services/             # Scoring espacial/OLS/Monte Carlo, CRUD, storage dual sin EXIF
+|   |   |   |-- core/                 # Config, BD, seguridad (JWT HS256, version_sesion, MFA TOTP, Argon2id)
+|   |   |   '-- utils/                # Helpers
+|   |   |-- tests/                    # pytest (unit, integracion, seguridad, carga Locust)
+|   |   '-- Dockerfile
 |   |
-|   '-- shared-contracts/            # ---- Contrato (fuente de verdad) ----
-|       |-- openapi.yaml              # Especificacion OpenAPI 3.0
-|       |-- types/                    # Tipos TypeScript generados
-|       '-- README.md                 # Como regenerar tipos desde OpenAPI
+|   |-- db/                           # ---- Base de Datos (PostgreSQL 16 + PostGIS 3.4) ----
+|   |   |-- migrations/               # Migraciones SQL 001 a 005 (esquema, roles, RLS, inspectores)
+|   |   |-- ingest/                   # Cargadores idempotentes CONASET/OSM y GeoJSON de Concepcion
+|   |   |-- seeds/                    # Datos base de desarrollo
+|   |   |-- scripts/                  # Respaldo y simulacro de recuperacion (backup_restore.sh)
+|   |   '-- README.md
+|   |
+|   '-- shared-contracts/             # ---- Contrato (fuente de verdad) ----
+|       |-- openapi.yaml              # Especificacion OpenAPI 3.1.0
+|       '-- types/                    # Artefactos de tipado compartido
 |
-|-- docs/                             # ---- Entregables academicos ----
-|   |-- E1_Avance_Escrito/
-|   |-- E2_Revision_Preliminar/
-|   |-- E3_Revision_Critica/
-|   |-- E4_Informe_Final/
-|   |-- E5_Defensa_Final/
-|   |-- SRS_IEEE830/                  # Documento de requisitos
-|   |-- actas/                        # Actas de reunion
-|   |-- validaciones/                 # Instrumentos y datos de validacion
-|   |-- adr/                          # Architecture Decision Records
-|   '-- diagramas/                    # C4, E-R, UML
+|-- docs/                             # ---- Documentacion tecnica respaldada ----
+|   |-- adr/                          # Architecture Decision Records (ADR-001 a ADR-005)
+|   |-- diagramas/                    # Diagramas C4 (niveles 1 a 3)
+|   '-- validaciones/                 # Pauta, entrevistas ENT-01..03 y auditoria WCAG 2.1
 |
-|-- e2e/                              # ---- Tests End-to-End ----
-|   |-- tests/                        # Specs de Playwright
+|-- e2e/                              # ---- Tests End-to-End y Accesibilidad ----
+|   |-- tests/                        # Specs de Playwright (cross-browser)
+|   |-- scripts/                      # Auditoria automatizada WCAG (wcag_audit.mjs)
 |   '-- playwright.config.ts
 |
-|-- docker-compose.yml                # PostgreSQL+PostGIS + Backend + Web
+|-- docker-compose.yml                # 4 servicios: db + datos-dev + backend + web
 |-- .env.example                      # Variables de entorno (plantilla)
 |-- .gitignore
 |-- CONTRIBUTING.md                   # /!\ LEER ANTES DE CONTRIBUIR
