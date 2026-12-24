@@ -11,9 +11,10 @@
 > Sistema de priorizacion vial y alerta temprana para la gestion municipal
 > y prevencion ciudadana de siniestros viales.
 
-[![CI Backend](https://img.shields.io/badge/CI-Backend-blue)]()
-[![CI Web](https://img.shields.io/badge/CI-Web-green)]()
-[![CI Mobile](https://img.shields.io/badge/CI-Mobile-purple)]()
+[![CI Backend](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-backend.yml/badge.svg?branch=main)](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-backend.yml)
+[![CI Web](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-web.yml/badge.svg?branch=main)](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-web.yml)
+[![CI Mobile](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-mobile.yml/badge.svg?branch=main)](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-mobile.yml)
+[![Demo Web](https://img.shields.io/badge/Demo%20Web-Vercel-0f172a?logo=vercel)](https://alervi-web-municipal.vercel.app/)
 
 ---
 
@@ -29,6 +30,53 @@ ALERVI es una plataforma geoespacial con doble proposito:
    alertas de proximidad para conductores.
 
 **Zona piloto:** Comuna de Concepción (código 08101), Chile.
+
+---
+
+## [=] Vista General y Demostracion
+
+### App Movil Ciudadana (Android · Kotlin / Jetpack Compose / MapLibre Native)
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="./docs/assets/mobile_demo_alerta.gif" width="245" alt="Demostracion de alertas de proximidad en Av. Los Carrera" />
+      <br />
+      <sub><strong>Alertas en conduccion:</strong> disparo por corredor direccional, atenuacion de advertidos (RB-14) y rechazo de calles paralelas.</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./docs/assets/mobile_mapa_corredor.png" width="245" alt="Mapa ciudadano en MapLibre Native con filtros Critico y Alto" />
+      <br />
+      <sub><strong>Mapa ciudadano Local-First:</strong> 2.671 puntos CONASET con filtros acumulativos por severidad y escalado dinamico.</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="./docs/assets/mobile_configuracion.png" width="245" alt="Pantalla de configuracion pre-viaje y privacidad" />
+      <br />
+      <sub><strong>Configuracion pre-viaje:</strong> umbral de severidad, atenuacion de puntos ya advertidos y control del servicio.</sub>
+    </td>
+  </tr>
+</table>
+
+- **Arquitectura Local-First e indexacion espacial:** catalogo semilla offline de 2.671 puntos, sincronizacion en segundo plano con *backoff* y grilla UTM 18S (celdas de 250 m) para evaluacion local en tiempo constante respecto al catalogo total.
+- **Corredor direccional y privacidad estricta (Ley 21.719):** calculo de trayectoria y rumbo sobre terreno exclusivamente en RAM, sin persistencia ni registro en logs de coordenadas GPS ([ADR-005](./docs/adr/ADR-005-arquitectura-local-first-y-corredor-alertas-android.md)).
+- **Documentacion tecnica, GIF de filtros y guia de compilacion:** ver [apps/mobile-ciudadano/README.md](./apps/mobile-ciudadano/README.md).
+
+### Plataforma Web Municipal (Next.js 16 · FastAPI · PostGIS)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="./docs/assets/web_mapa_publico.png" width="440" alt="Mapa publico de puntos criticos de Concepcion en la web" />
+      <br />
+      <sub><strong>Mapa publico (/mapa):</strong> explorador cartografico en MapLibre GL + CARTO Positron con detalle por interseccion.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="./docs/assets/web_panel_municipal.png" width="440" alt="Panel municipal con Top 10 de intersecciones prioritarias" />
+      <br />
+      <sub><strong>Panel municipal (/resumen):</strong> priorizacion multicriterio explicable (IP 0-100) y acceso al ranking comunal.</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -272,6 +320,7 @@ alervi/
 |
 |-- docs/                             # ---- Documentacion tecnica respaldada ----
 |   |-- adr/                          # Architecture Decision Records (ADR-001 a ADR-005)
+|   |-- assets/                       # Capturas y GIFs demostrativos para los READMEs
 |   |-- diagramas/                    # Diagramas C4 (niveles 1 a 3)
 |   '-- validaciones/                 # Pauta, entrevistas ENT-01..03 y auditoria WCAG 2.1
 |
