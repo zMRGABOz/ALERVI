@@ -1,9 +1,60 @@
 # ALERVI — App ciudadana Android
 
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
+[![Hilt](https://img.shields.io/badge/DI-Hilt%202.52-3DDC84?logo=android&logoColor=white)](https://dagger.dev/hilt/)
+[![MapLibre Native](https://img.shields.io/badge/Map-MapLibre%20Native-396CB2)](https://maplibre.org/)
+[![Android API](https://img.shields.io/badge/Android-API%2028--35-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
+[![CI Mobile](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-mobile.yml/badge.svg?branch=main)](https://github.com/zMRGABOz/ALERVI/actions/workflows/ci-mobile.yml)
+
 Aplicación Android ciudadana de ALERVI (ALERVI · Alerta y Evaluación de Riesgo Vial)
 para la comuna de Concepción: consulta pública de puntos críticos (RF-2) y alertas
-de proximidad sonoras y visuales (RF-8), conforme al E1
-y al contrato `alervi/packages/shared-contracts/openapi.yaml`.
+de proximidad sonoras y visuales durante la conducción (RF-8), conforme al contrato
+`packages/shared-contracts/openapi.yaml`.
+
+## Demostración en dispositivo real
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="../../docs/assets/mobile_demo_alerta.gif" width="265" alt="Alertas de proximidad en recorrido por Av. Los Carrera" />
+      <br />
+      <sub><strong>Alertas direccionales en conducción:</strong> disparo por corredor cónico-acotado, atenuación en gris de puntos ya advertidos (RB-14) y rechazo de falsos positivos en calles paralelas.</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="../../docs/assets/mobile_demo_filtros.gif" width="265" alt="Filtros acumulativos de severidad y zoom dinamico en Concepcion" />
+      <br />
+      <sub><strong>Exploración y filtros en MapLibre Native:</strong> conmutación instantánea sobre 2.671 puntos CONASET con escalado dinámico de marcadores por nivel de zoom.</sub>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="../../docs/assets/mobile_mapa_corredor.png" width="215" alt="Mapa ciudadano filtrado en Av. Los Carrera" />
+      <br />
+      <sub>Mapa ciudadano (Crítico + Alto)</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="../../docs/assets/mobile_alerta_proximidad.png" width="215" alt="Pantalla de alerta preventiva de alto contraste" />
+      <br />
+      <sub>Alerta visual y sonora (RB-13)</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="../../docs/assets/mobile_configuracion.png" width="215" alt="Configuracion pre-viaje de umbrales y atenuacion" />
+      <br />
+      <sub>Configuración pre-viaje</sub>
+    </td>
+  </tr>
+</table>
+
+## Arquitectura y aspectos técnicos destacados
+
+- **Arquitectura *Local-First* y sincronización resiliente:** catálogo semilla embebido de 2.671 puntos para operación offline inmediata, estrategia *Stale-While-Revalidate* con *backoff* y clientes HTTP separados para catálogo y alertas ([ADR-005](../../docs/adr/ADR-005-arquitectura-local-first-y-corredor-alertas-android.md)).
+- **Indexación espacial UTM 18S (serie de Krüger):** pre-proyección en celdas de 250 m x 250 m para consultar únicamente la vecindad local de 9 celdas sin recorrer todo el catálogo en cada lectura GNSS.
+- **Corredor direccional en RAM y operación en segundo plano:** `ForegroundService` (`location`) con `FusedLocationProviderClient`, estimación de rumbo sobre el terreno en memoria cuando la precisión del sensor se degrada, y avisos sonoros sobre `STREAM_ALARM` sin requerir interacción táctil.
+- **Privacidad verificada y calidad automatizada:** cero persistencia de coordenadas GPS en almacenamiento local o Logcat (validado por `TC28PrivacidadInstrumentadoTest`), Android Lint con 0 errores y cobertura JaCoCo >= 80 % en líneas y ramas verificada en CI.
 
 ## Requisitos
 
